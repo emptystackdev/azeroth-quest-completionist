@@ -107,6 +107,7 @@ local function init()
     s.scale = type(s.scale) == "number" and math.max(.6, math.min(1.5, s.scale)) or 1
     s.expanded = s.expanded == true; s.locked = s.locked == true
     if s.view ~= "overall" and s.view ~= "quests" and s.view ~= "books" then s.view = "zone" end
+    if s.view ~= "zone" then s.expanded = true end
     s.visible = s.visible ~= false
     if type(s.firstTurnIns) ~= "table" then s.firstTurnIns = {} end
     if type(s.zoneID) ~= "number" then s.zoneID = nil end

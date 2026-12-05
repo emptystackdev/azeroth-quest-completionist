@@ -635,7 +635,7 @@ local events
 for _,w in ipairs(widgets)do if w.events and w.events.PLAYER_LOGIN then events=w end end
 local function event(name,...) events.scripts.OnEvent(events,name,...) end
 test("login creates skinned collapsed panel and renders real snapshot",function()
-    event("PLAYER_LOGIN");eq(KH.UI.frame.height,324)
+    event("PLAYER_LOGIN");eq(KH.UI.frame.height,352)
     assert(KH.UI.progress.text:find("2 / 3",1,true));eq(KH.UI.details.shown,false)
 end)
 
@@ -725,7 +725,7 @@ test("Polish tooltip is private and does not alter the global game tooltip",func
     KH.UI.bar.scripts.OnLeave();eq(KH.UI.tooltip.shown,false)
 end)
 test("expand, filters, pagination and search work together",function()
-    KH.UI.expand.scripts.OnClick();eq(KH.UI.frame.height,686);eq(KH.UI.details.shown,true)
+    KH.UI.expand.scripts.OnClick();eq(KH.UI.frame.height,786);eq(KH.UI.details.shown,true)
     KH.UI.tabs[3].scripts.OnClick();eq(KH.UI.filter,"done");assert(KH.UI.rows[1].quest.completed)
     KH.UI.search.text="not a quest";KH.UI.search.scripts.OnTextChanged(KH.UI.search,true);assert(KH.UI.empty.shown)
     KH.UI.search.text="";KH.UI.search.scripts.OnTextChanged(KH.UI.search,true)
@@ -965,7 +965,7 @@ test("cold login blocks zone selection until Questie loads and restores saved vi
     eq(ui.zone.text,"Ładowanie danych…");eq(ui.zone.enabled,false)
     eq(ui.progress.text,"Ładowanie danych…");eq(ui.overallProgress.text,"Ładowanie danych…")
     eq(ui.zoneStats.activeAll.text,"W toku: —");eq(ui.overallStats.activeAll.text,"W toku: —")
-    eq(ui.frame.height,324);eq(ui.details.shown,false)
+    eq(ui.frame.height,786);eq(ui.details.shown,false)
     eq(ui.expand.enabled,false);eq(ui.report.enabled,false)
     eq(instance.settings.expanded,true);eq(instance.settings.zoneID,14)
     ui.zone.scripts.OnClick();SlashCmdList.KRONIKAHORDY("strefa")
@@ -973,7 +973,7 @@ test("cold login blocks zone selection until Questie loads and restores saved vi
     send("QUEST_LOG_UPDATE");drain();eq(ui.zone.enabled,false)
     Questie.started=true;Questie.API.isReady=true;readyCallback()
     eq(ui.loading,false);eq(ui.zone.enabled,true);eq(ui.summary.zoneID,14)
-    eq(ui.frame.height,686);eq(ui.details.shown,true)
+    eq(ui.frame.height,786);eq(ui.details.shown,true)
     eq(ui.expand.enabled,true);eq(ui.report.enabled,true)
     local setLoading=ui.SetLoading
     ui.SetLoading=function()error("Ordinary refresh must not return to the startup state")end
@@ -1064,17 +1064,18 @@ local function bounds(w, root)
     return {x=x,y=y,w=width,h=height}
 end
 
-test("title and full character name align below the top edge",function()
+test("the addon title, character name and shortcuts have separate header lines",function()
     local ui=KH.UI
     eq(ui.frame.TitleText.justifyH,"LEFT");eq(ui.character.justifyH,"LEFT")
     local title,character=bounds(ui.frame.TitleText,ui.frame),bounds(ui.character,ui.frame)
     eq(title.x,character.x)
     assert(title.x+title.w<=bounds(ui.frame.CloseButton,ui.frame).x)
     assert(character.y>=title.y+title.h)
-    local report, mode = bounds(ui.bugReport, ui.frame), bounds(ui.modeButton, ui.frame)
-    assert(report.y >= title.y + title.h)
-    assert(character.x + character.w <= report.x)
-    assert(report.x + report.w <= mode.x)
+    local zone = bounds(ui.currentZone, ui.frame)
+    eq(character.x, zone.x)
+    assert(character.y + character.h < zone.y)
+    local tab = bounds(ui.viewTabs[1], ui.frame)
+    assert(zone.y + zone.h < tab.y)
 end)
 
 test("window background fills available space at compact and expanded sizes",function()
@@ -1094,7 +1095,7 @@ test("window background fills available space at compact and expanded sizes",fun
     end
 end)
 
-test("controls and ten two-line rows fit inside the frame",function()
+test("controls and eight readable quest rows fit inside the frame",function()
     local ui=KH.UI
     for _,expanded in ipairs({false,true}) do
         KH.settings.expanded=expanded;ui.Layout()
@@ -1108,6 +1109,13 @@ test("controls and ten two-line rows fit inside the frame",function()
             local r=bounds(control,ui.frame)
             assert(r.x>=24 and r.x+r.w<=ui.frame.width-24)
             assert(r.y>=80 and r.y+r.h<=ui.frame.height-18)
+        end
+        eq(#ui.rows, 8)
+        for _, row in ipairs(ui.rows) do
+            local icon, title, status = bounds(row.icon, row), bounds(row.name, row), bounds(row.state, row)
+            eq(row.name.fontSize, 14); eq(row.state.fontSize, 12); eq(row.icon.width, 22)
+            assert(icon.x + icon.w < title.x)
+            assert(title.y + title.h <= status.y and status.y + status.h < row.height)
         end
         for i=2,#ui.rows do
             local previous,current=bounds(ui.rows[i-1],ui.frame),bounds(ui.rows[i],ui.frame)
@@ -1209,14 +1217,24 @@ test("overview groups search and pagination keep world dungeons and other quests
     ui.overviewTabs[3].scripts.OnClick();eq(#ui.OverviewList(),1);eq(ui.overviewRows[1].summary.zoneID,-82)
 end)
 
-test("switching main tabs preserves the practical zone filters and compact preference",function()
+test("main tabs keep the same expanded height and pager position",function()
     local ui=KH.UI
     KH.settings.expanded=false;ui.filter="ready";ui.searchText="123";ui.page=2
+    ui.ShowView("zone");eq(ui.frame.height,352);eq(ui.details.shown,false)
     ui.ShowView("overall");eq(ui.zonePanel.shown,false);eq(ui.overallPanel.shown,true)
-    eq(ui.frame.height,758);eq(KH.settings.expanded,false);eq(ui.details.shown,false)
-    ui.ShowView("zone");eq(ui.zonePanel.shown,true);eq(ui.overallPanel.shown,false)
-    eq(ui.frame.height,324);eq(ui.filter,"ready");eq(ui.searchText,"123")
+    local height, pager = ui.frame.height, bounds(ui.overviewPrev, ui.frame)
+    eq(height,786);eq(KH.settings.expanded,true);eq(ui.details.shown,false)
+    local panels = {{"quests", ui.questPrev}, {"books", ui.bookPrev}, {"zone", ui.prev}}
+    for _, pair in ipairs(panels) do
+        ui.ShowView(pair[1]);eq(ui.frame.height,height)
+        local position = bounds(pair[2], ui.frame)
+        eq(position.y, pager.y);eq(position.x, pager.x)
+    end
+    eq(ui.zonePanel.shown,true);eq(ui.overallPanel.shown,false)
+    eq(ui.filter,"ready");eq(ui.searchText,"123")
     eq(ui.viewTabs[1].selected.shown,true);eq(ui.viewTabs[2].selected.shown,false)
+    ui.expand.scripts.OnClick()
+    eq(ui.frame.height,352);eq(ui.details.shown,false)
 end)
 
 test("clicking overview opens exact zone with current details and avoids stale search",function()
@@ -1225,7 +1243,7 @@ test("clicking overview opens exact zone with current details and avoids stale s
     inCombat=false;ui.overviewRows[1].scripts.OnClick(ui.overviewRows[1]);drain()
     eq(KH.settings.view,"zone");eq(KH.settings.zoneID,14);eq(KH.settings.expanded,true)
     eq(ui.summary.zoneID,14);eq(ui.filter,"remaining");eq(ui.searchText,"");eq(ui.page,1)
-    eq(ui.details.shown,true);eq(ui.frame.height,686)
+    eq(ui.details.shown,true);eq(ui.frame.height,786)
 end)
 
 test("background refresh leaves overview rows visible and errors do not pretend to be zero progress",function()
@@ -1268,8 +1286,10 @@ test("header shortcut, four tabs, and book controls fit without overlap", functi
     local ui = KH.UI
     local oldView = KH.settings.view
     ui.ShowView("books")
-    local groups = {{ui.character, ui.currentZone, ui.bugReport, ui.modeButton}, ui.viewTabs,
+    local groups = {{ui.currentZone, ui.bugReport, ui.modeButton, ui.language}, ui.viewTabs,
         ui.bookMapTabs, ui.bookTabs}
+    local shortcutY = bounds(ui.currentZone, ui.frame).y
+    for _, widget in ipairs(groups[1]) do eq(bounds(widget, ui.frame).y, shortcutY) end
     for _, group in ipairs(groups) do
         local right = 0
         for _, widget in ipairs(group) do
@@ -1311,6 +1331,12 @@ test("overview controls fit the frame without overlap",function()
         local p,r=bounds(ui.overviewRows[i-1],ui.frame),bounds(ui.overviewRows[i],ui.frame)
         assert(r.y>=p.y+p.h)
     end
+    for _, row in ipairs(ui.overviewRows) do
+        local bar, count = bounds(row.bar, row), bounds(row.count, row)
+        assert(bar.w > row.width * .65)
+        assert(count.x > bar.x + bar.w and count.x - bar.x - bar.w <= 10)
+        assert(count.y + count.h <= row.height)
+    end
     ui.ShowView("zone")
 end)
 
@@ -1332,15 +1358,16 @@ test("global quest list sorts confirmed gaps by level and filters quests that ca
     ui.UpdateOverall(KH.Core.Summarize(entries))
     ui.viewTabs[3].scripts.OnClick()
     eq(ui.questPanel.shown,true);eq(ui.overallPanel.shown,false);eq(ui.zonePanel.shown,false)
-    eq(ui.viewTabs[3].selected.shown,true);eq(ui.questPages.text,"1–10 z 16")
+    eq(ui.viewTabs[3].selected.shown,true);eq(ui.questPages.text,"1–12 z 16")
     local function id(index) return ui.questRows[index].quest.id end
     eq(id(1),304);eq(id(2),303);eq(id(3),301);eq(id(4),302);eq(id(5),309)
     assert(ui.questRows[4].state.text:find("Durotar",1,true))
-    ui.questNext.scripts.OnClick();eq(ui.questPages.text,"11–16 z 16");eq(id(6),305)
+    ui.questNext.scripts.OnClick();eq(ui.questPages.text,"13–16 z 16");eq(id(4),305)
+    assert(ui.questRows[4].name.text:find("[?]", 1, true))
     ui.questTabs[2].scripts.OnClick()
     eq(ui.questPage,1);eq(ui.questPages.text,"1–1 z 1");eq(id(1),304)
     ui.questTabs[3].scripts.OnClick()
-    eq(ui.questPage,1);eq(ui.questPages.text,"1–10 z 13")
+    eq(ui.questPage,1);eq(ui.questPages.text,"1–12 z 13")
     eq(id(1),302);eq(id(2),309)
     ui.questSearch:SetText("Durotar");ui.questSearch.scripts.OnTextChanged(ui.questSearch,true)
     eq(ui.questPages.text,"1–1 z 1");eq(id(1),302)

@@ -38,10 +38,10 @@ cells = [
         [(2.5, 4), (21.5, 4), (21.5, 17), (9, 17), (3, 21), (3, 17), (2.5, 17), (2.5, 4)],
         [(12, 7.5), (12, 11)], [(12, 14), (12, 14)],
     ],
-    [outline, [(9, 8.5), (10, 7), (12, 6.5), (14, 7), (15, 8.5),  # Ready
-               (14.5, 10.5), (12, 12.5), (12, 13.5)], [(12, 17), (12, 17)]],
+    [outline, [(8.6, 8.5), (9.6, 7), (11.8, 6.5), (14.2, 7), (15.4, 8.5),  # Ready
+               (15, 10.5), (12, 12.5), (12, 13.2)], [(12, 17.5), (12, 17.5)]],
     [outline, [(12, 6.5), (12, 12.5)], [(12, 17), (12, 17)]],  # Available
-    [outline, circle(12, 12, 1.15)],  # Active
+    [outline, [(12, 12), (12, 12)]],  # Active
     [outline, [(7.5, 12), (10.5, 15), (16.5, 9)]],  # Done
     [  # Locked
         [(4.5, 10), (19.5, 10), (19.5, 21), (4.5, 21), (4.5, 10)],
@@ -71,17 +71,19 @@ def rasterize():
     atlas = bytearray(b"\xff\xff\xff\x00" * ATLAS**2)
     for cell, paths in enumerate(cells):
         mask = bytearray(side**2)
-        for path in paths:
+        for index, path in enumerate(paths):
+            # Keep the outline fine and make the mark inside each status circle bolder.
+            radius = 1.55 if cell in (6, 7, 8, 9) and index > 0 else RADIUS
             for (x1, y1), (x2, y2) in zip(path, path[1:]):
                 ax, ay, bx, by = (value + 4 for value in (x1, y1, x2, y2))
                 dx, dy = bx - ax, by - ay
                 length_squared = dx * dx + dy * dy
-                for y in range(int((min(ay, by) - RADIUS) * SAMPLES), int((max(ay, by) + RADIUS) * SAMPLES) + 1):
-                    for x in range(int((min(ax, bx) - RADIUS) * SAMPLES), int((max(ax, bx) + RADIUS) * SAMPLES) + 1):
+                for y in range(int((min(ay, by) - radius) * SAMPLES), int((max(ay, by) + radius) * SAMPLES) + 1):
+                    for x in range(int((min(ax, bx) - radius) * SAMPLES), int((max(ax, bx) + radius) * SAMPLES) + 1):
                         px, py = (x + .5) / SAMPLES - ax, (y + .5) / SAMPLES - ay
                         projection = (px * dx + py * dy) / length_squared if length_squared else 0
                         t = max(0, min(1, projection))
-                        if (px - t * dx)**2 + (py - t * dy)**2 <= RADIUS**2:
+                        if (px - t * dx)**2 + (py - t * dy)**2 <= radius**2:
                             mask[y * side + x] = 1
         left, top = cell % 4 * CELL, cell // 4 * CELL
         for y in range(CELL):
