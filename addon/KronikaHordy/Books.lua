@@ -43,8 +43,9 @@ local function isInZone(book, map)
     return false
 end
 
-function Books.List(filter, map)
+function Books.List(filter, map, query)
     local rows, delivered, held = {}, 0, 0
+    query = string.lower((query or ""):match("^%s*(.-)%s*$"))
     for _, book in ipairs(data.books) do
         local status = Books.Status(book)
         if status == "delivered" then delivered = delivered + 1
@@ -53,8 +54,12 @@ function Books.List(filter, map)
             or (filter == "missing" and (status == "missing" or status == "unknown"))
             or (filter == "zone" and isInZone(book, map))
         if include then
-            local zone = Books.ZoneName(filter == "zone" and map or book.spots[1].map)
-            rows[#rows + 1] = {book = book, name = Books.Name(book), status = status, zone = zone}
+            local name = Books.Name(book)
+            if query == "" or tostring(book.item) == query or name:lower():find(query, 1, true)
+                or book.title:lower():find(query, 1, true) then
+                local zone = Books.ZoneName(filter == "zone" and map or book.spots[1].map)
+                rows[#rows + 1] = {book = book, name = name, status = status, zone = zone}
+            end
         end
     end
     table.sort(rows, function(a, b)

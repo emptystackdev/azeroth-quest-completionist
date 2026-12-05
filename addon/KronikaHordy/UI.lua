@@ -231,6 +231,7 @@ function UI.ShowView(view)
     if UI.search then UI.search:ClearFocus() end
     if UI.overviewSearch then UI.overviewSearch:ClearFocus() end
     if UI.questSearch then UI.questSearch:ClearFocus() end
+    if UI.bookSearch then UI.bookSearch:ClearFocus() end
     if UI.questCard and UI.questCard:IsShown() and not UI.questCard.afterDismiss then UI.questCard:Hide() end
     UI.Layout(); UI.Render(); UI.RenderOverall(); UI.RenderBookList()
 end
@@ -429,7 +430,7 @@ end
 
 function UI.CreateQuestList()
     local f = UI.questPanel
-    UI.questOrder = label(f, "GameFontNormal", INSET, -123, 204)
+    UI.questOrder = label(f, "GameFontNormal", INSET, -123, 232)
     UI.questOrder:SetText(L("quest.character_scope"))
     UI.questFilter, UI.questPage = "all", 1
     UI.questTabs = {}
@@ -1689,11 +1690,20 @@ function UI.CreateBookList()
         UI.bookTabs[i] = b
     end
 
+    local searchHint = L("books.search")
+    UI.bookSearch = edit(panel, INSET + 6, -244, CONTENT_WIDTH - 12, searchHint, function()
+        UI.bookPage = 1
+        UI.RenderBookList()
+    end)
+    UI.bookSearchHint = label(UI.bookSearch, "GameFontDisableSmall", 8, -4, CONTENT_WIDTH - 28)
+    UI.bookSearchHint:SetWordWrap(false)
+    UI.bookSearchHint:SetText(searchHint)
+
     UI.bookRows = {}
     for i = 1, BOOK_ROWS do
         local row = CreateFrame("Button", nil, panel)
         row:SetSize(CONTENT_WIDTH, 33)
-        row:SetPoint("TOPLEFT", INSET, -248 - (i - 1) * 34)
+        row:SetPoint("TOPLEFT", INSET, -271 - (i - 1) * 33)
         Skin.ListRow(row)
         row.icon = rowIcon(row, "books", 18, 6)
         row.name = listLabel(row, 29, -1, CONTENT_WIDTH - 51)
@@ -1707,13 +1717,14 @@ function UI.CreateBookList()
         row:SetScript("OnLeave", UI.HideTooltip)
         row:SetScript("OnClick", function(self)
             if not self.entry then return end
+            UI.bookSearch:ClearFocus()
             UI.HideTooltip()
             UI.OpenBook(self.entry.book, function() UI.questCard:Hide() end)
         end)
         UI.bookRows[i] = row
     end
 
-    UI.bookEmpty = label(panel, "GameFontHighlight", INSET, -273, CONTENT_WIDTH)
+    UI.bookEmpty = label(panel, "GameFontHighlight", INSET, -281, CONTENT_WIDTH)
     UI.bookPrev, UI.bookNext, UI.bookPages = mainPager(panel, PAGER_TOP, function()
         UI.bookPage = UI.bookPage - 1
         UI.RenderBookList()
@@ -1730,7 +1741,9 @@ function UI.RenderBookList()
         local info = C_Map.GetMapInfo(map)
         map = info and info.parentMapID or map
     end
-    local rows, delivered, held, total = KH.Books.List(UI.bookFilter, map)
+    local query = UI.bookSearch:GetText() or ""
+    local rows, delivered, held, total = KH.Books.List(UI.bookFilter, map, query)
+    UI.bookSearchHint:SetShown(query == "")
     UI.bookProgress:SetText(L("books.progress", delivered, total, held))
     UI.bookBar:SetValue(total > 0 and delivered / total or 0)
     Skin.Progress(UI.bookBar, total > 0 and delivered == total)
@@ -1748,7 +1761,7 @@ function UI.RenderBookList()
     UI.bookPrev:SetEnabled(UI.bookPage > 1)
     UI.bookNext:SetEnabled(UI.bookPage < pages)
     UI.bookPages:SetText(L("pagination.range", #rows > 0 and offset + 1 or 0, math.min(offset + BOOK_ROWS, #rows), #rows))
-    UI.bookEmpty:SetText(L("books.empty"))
+    UI.bookEmpty:SetText(L(query:find("%S") and "search.no_matches" or "books.empty"))
     UI.bookEmpty:SetShown(#rows == 0)
     for i, row in ipairs(UI.bookRows) do
         local entry = rows[offset + i]

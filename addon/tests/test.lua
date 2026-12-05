@@ -1321,6 +1321,8 @@ test("header shortcut, four tabs, and book controls fit without overlap", functi
         local rect = bounds(row, ui.frame)
         assert(rect.y + rect.h < ui.frame.height)
     end
+    local search, firstBook = bounds(ui.bookSearch, ui.frame), bounds(ui.bookRows[1], ui.frame)
+    assert(search.y + search.h < firstBook.y)
     local cells = {}
     local pin = ui.currentZone.icon
     assert(pin.texture:find("Media\\Icons.tga", 1, true))
@@ -1694,6 +1696,13 @@ test("library catalog covers 40 unique books and distinguishes character progres
     local loch = books.List("zone", 1432)
     assert(#loch >= 2)
     for _, row in ipairs(loch) do eq(row.zone, "Loch Modan") end
+    local found, allDelivered, allHeld, total = books.List("all", nil, "  dEmOnS  ")
+    eq(#found, 1);eq(found[1].name, "Demons and You")
+    eq(allDelivered, delivered);eq(allHeld, held);eq(total, 40)
+    eq(#books.List("zone", 1432, "demons"), 0)
+    eq(#books.List("all", nil, "%"), 0)
+    found = books.List("all", nil, "215817")
+    eq(#found, 1);eq(found[1].book.item, 215817)
     eq(books.Recipient(items[209845], "Horde").title, "Owen Thadd")
     eq(books.Recipient(items[228134], "Alliance").title, "Jennea Cannon")
 
@@ -1731,6 +1740,23 @@ test("books command opens list, then a localized book card with waypoint actions
     ui.questCard.previous()
     eq(ui.questCard.shown, false)
     eq(ui.bookFilter, "missing"); eq(ui.bookPage, 2)
+    eq(ui.bookSearchHint.shown, true)
+    local progress = ui.bookProgress.text
+    ui.bookSearch:SetText("Demons")
+    ui.bookSearch.scripts.OnTextChanged(ui.bookSearch, true)
+    eq(ui.bookPage, 1);eq(ui.bookSearchHint.shown, false)
+    eq(ui.bookRows[1].entry.name, "Demons and You");eq(ui.bookRows[2].shown, false)
+    eq(ui.bookProgress.text, progress);eq(KH.settings.bookMapMode, "missing")
+    ui.bookRows[1].scripts.OnClick(ui.bookRows[1])
+    eq(ui.questCard.TitleText.text, "Demons and You")
+    ui.questCard.previous()
+    eq(ui.bookSearch:GetText(), "Demons");eq(ui.bookFilter, "missing")
+    ui.bookSearch:SetText("nonexistent title")
+    ui.bookSearch.scripts.OnTextChanged(ui.bookSearch, true)
+    eq(ui.bookEmpty.text, "Brak dopasowań.");eq(ui.bookEmpty.shown, true)
+    ui.bookSearch:SetText("")
+    ui.bookSearch.scripts.OnTextChanged(ui.bookSearch, true)
+    eq(ui.bookSearchHint.shown, true);eq(ui.bookRows[1].shown, true)
     ui.bookMapTabs[1].scripts.OnClick()
     eq(KH.settings.bookMapMode, nil)
 
@@ -1990,6 +2016,8 @@ test("quest view loads from saved settings, uses the same scan and fits the pane
     ui.ShowView("zone");ui.ShowView("overall");ui.ShowView("quests");drain()
     eq(ui.overallSummary,cached)
     local controls={ui.questSearch,ui.questPrev,ui.questNext,ui.questFoot,ui.lock,ui.refresh}
+    local heading, pin = bounds(ui.questOrder, ui.frame), bounds(ui.lock, ui.frame)
+    assert(heading.x + heading.w < pin.x)
     for _,group in ipairs({ui.viewTabs,ui.questTabs,ui.questRows}) do
         for _,w in ipairs(group) do table.insert(controls,w) end
     end

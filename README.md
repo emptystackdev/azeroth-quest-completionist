@@ -14,7 +14,7 @@ The map icon in the header jumps to your current zone from any view. The **Progr
 
 ## Library books
 
-Open **Books** or **`/aqc books`** for the Forever library catalog. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. Use the list to show missing books or all known locations on the world map. The map layer and the book card use the same catalog; clicking an icon opens the card. TomTom is optional. The disputed Feralas location is labelled on its card.
+Open **Books** or **`/aqc books`** for the Forever library catalog. Search by title or item ID and filter the results to missing books or your current zone. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. Use the map controls to show missing books or all known locations. Clicking a map icon opens the book card. TomTom is optional. The disputed Feralas location is labelled on its card.
 
 The catalog adapts location data from [Librarian Books Forever](https://www.curseforge.com/wow/addons/librarian-forever/files/9944606) by Nacho Roca. The package includes its [MIT notice](addon/KronikaHordy/Licenses/Librarian-MIT.txt).
 
