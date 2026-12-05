@@ -1269,23 +1269,30 @@ end)
 test("companion catalog handles duplicate catches, unknown APIs, item search and optional purchases", function()
     local saved = C_PetJournal
     local rows, counts = KH.Companions.List(true, false, "")
-    eq(#rows, 122)
-    eq(counts.total, 122); eq(counts.ready, false)
+    eq(#rows, 117)
+    eq(counts.total, 117); eq(counts.ready, false)
+    eq(#KH.Companions.List(true, false, "93"), 0)
+    eq(KH.Companions.List(true, false, "5161")[1].status, "unknown")
     eq(#KH.Companions.List(true, true, ""), 0)
-    local species = {a = 5121, b = 5121, paid = 5138, future = 6000}
+    local species = {a = 5121, b = 5121, paid = 5138, future = 6000, diablo = 93, murky = 107}
+    local petIDs = {"a", "b", "paid", "future"}
     C_PetJournal = {
-        GetOwnedPetIDs = function() return {"a", "b", "paid", "future"} end,
+        GetOwnedPetIDs = function() return petIDs end,
         GetPetInfoTableByPetID = function(id)
             return {speciesID = species[id], name = id == "future" and "Brand New Pet" or nil}
         end,
     }
     rows, counts = KH.Companions.List(true, false, "")
-    eq(#rows, 123); eq(counts.owned, 3); eq(counts.ready, true)
+    eq(#rows, 118); eq(counts.owned, 3); eq(counts.target, 80); eq(counts.ready, true)
     rows, counts = KH.Companions.List(false, true, "")
-    eq(counts.total, 114); eq(counts.owned, 2); eq(counts.target, 74); eq(#rows, 72)
+    eq(counts.total, 112); eq(counts.owned, 2); eq(counts.target, 74); eq(#rows, 72)
     eq(KH.Companions.List(true, false, "5140")[1].status, "unverified")
     eq(#KH.Companions.List(true, true, "5140"), 0)
-    eq(KH.Companions.List(true, false, "92")[1].status, "unverified")
+    for _, id in ipairs({"92", "93", "94", "107", "121"}) do
+        eq(#KH.Companions.List(true, false, id), 0)
+    end
+    eq(KH.Companions.List(true, false, "Mini Diablo")[1].id, 5161)
+    eq(#KH.Companions.List(false, false, "Mini Diablo"), 0)
     eq(#KH.Companions.List(false, false, "Azurky"), 0)
     eq(#KH.Companions.List(false, false, "Shadowgale Squirrel"), 0)
     eq(#KH.Companions.List(false, false, "Musical Gustjumper"), 1)
@@ -1295,7 +1302,12 @@ test("companion catalog handles duplicate catches, unknown APIs, item search and
     eq(KH.Companions.List(true, false, "JEREMIAH PAYSON")[1].kind, "vendor")
     eq(#KH.Companions.List(true, false, "["), 0)
     for _, entry in ipairs(rows) do assert(entry.status == "missing") end
-    eq(C_PetJournal.GetOwnedPetIDs()[1], "a")
+    petIDs[5], petIDs[6] = "diablo", "murky"
+    rows, counts = KH.Companions.List(true, false, "")
+    eq(#rows, 120); eq(counts.owned, 5); eq(counts.target, 82)
+    eq(KH.Companions.List(true, false, "93")[1].status, "owned")
+    eq(KH.Companions.List(true, false, "107")[1].status, "owned")
+    eq(#KH.Companions.List(true, true, "93"), 0)
     C_PetJournal = saved
 end)
 
@@ -1310,7 +1322,7 @@ test("pet slash command, saved purchase filter, pet cards, and journal events wo
     addonSlash("pets")
     eq(KH.settings.view, "companions"); eq(ui.petPanel.shown, true)
     eq(ui.petProgress.text, "Postęp kolekcji 0 / 79")
-    assert(ui.petSourceCount.text:find("Katalog 122", 1, true))
+    assert(ui.petSourceCount.text:find("Katalog 117", 1, true))
     ui.petShowPaid:SetChecked(false)
     ui.petShowPaid.scripts.OnClick(ui.petShowPaid)
     eq(ui.petProgress.text, "Postęp kolekcji 0 / 73")

@@ -5,6 +5,7 @@ local Companions = {}
 KH.Companions = Companions
 
 local paidKinds = {shop = true, subscription = true, edition = true, access = true}
+local historicalKinds = {edition = true, historical = true}
 
 local function readCollection()
     local journal = C_PetJournal
@@ -65,11 +66,14 @@ function Companions.List(showPaid, onlyMissing, query)
         if not showPaid and paidKinds[kind] then return end
 
         local info = owned[id]
-        local confirmed = source and kind ~= "edition" and kind ~= "historical"
+        local historical = historicalKinds[kind]
+        if historical and not info then return end
+
+        local confirmed = source and not historical
         counts.total = counts.total + 1
         if info then counts.owned = counts.owned + 1 end
         if info or confirmed then counts.target = counts.target + 1 end
-        if not confirmed then counts.unknownSource = counts.unknownSource + 1 end
+        if not confirmed and not historical then counts.unknownSource = counts.unknownSource + 1 end
         if onlyMissing and (info or not ready or not confirmed) then return end
 
         local name = info and info.name or pet.name
