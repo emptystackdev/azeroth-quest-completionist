@@ -1,6 +1,6 @@
 # Azeroth Quest Completionist — postęp questów w WoW: Forever
 
-Wersja 0.13.0-beta.7. **Strefa** pokazuje questy, postęp i przewodnik wybranej strefy, **Ogólnie** postęp postaci i przegląd stref, a **Questy** zaległe zadania z bazy Questie.
+Wersja testowa 0.14.0-beta.1. **Strefa** pokazuje questy, postęp i przewodnik wybranej strefy, **Ogólnie** postęp postaci i przegląd stref, a **Questy** zaległe zadania z bazy Questie.
 
 ## Install and open
 
@@ -21,6 +21,8 @@ The **Guide** covers preparation, in-dungeon pickups and follow-ups for all 28 d
 The six Shaper’s Terrace objectives now count under the instance. The two unreleased Krol’dok No More! escorts and the Riverglades REUSEME placeholder are no longer required for completion. [Krol’dok quest data](https://www.60.tools/quests/95056-kroldok-no-more) · [All The Things in-game verification](https://github.com/ATTWoWAddon/AllTheThings/releases/tag/5.4.15)
 
 The **What to do** section of selected quest cards includes practical instructions in English and Polish. The Maraudon and Alcaz Prison guides list what to collect before the run and which quests start on site.
+
+**During the run** groups quest objectives by boss or location for all 28 dungeons. Select a wing in Scarlet Monastery, Maraudon, Blackrock Spire, Dire Maul or Stratholme. The view updates from the game quest log. Active objectives without a verified stop appear under **Other objectives in your log**. **Check before leaving** shows the outstanding quest count and opens ready quests grouped by turn-in location. The guide uses the same faction and class filters as the quest cards.
 
 The ZIP uses the existing addon folder name, so updating keeps each character’s saved settings. If Kronika opens with a Questie message, make sure Questie and QuestieDB are enabled, then use `/reload`.
 

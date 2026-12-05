@@ -87,7 +87,7 @@ function KH.QueueRefresh()
     queued = true
     C_Timer.After(.8, function()
         queued = false
-        if KH.settings.visible then KH.Refresh() end
+        if KH.settings.visible or KH.UI.DungeonRunVisible() then KH.Refresh() end
     end)
 end
 
