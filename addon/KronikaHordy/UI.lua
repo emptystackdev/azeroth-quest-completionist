@@ -6,6 +6,7 @@ local Skin = KH.Skin
 local ROWS = 10
 local ZONE_QUEST_ROWS, GLOBAL_QUEST_ROWS, BOOK_ROWS = 8, 12, 12
 local QUEST_ROW_HEIGHT, QUEST_ROW_STEP = 35, 36
+local LIST_DETAIL_SIZE = 11
 local GLOBAL_QUEST_TOP, ZONE_QUEST_TOP, ZONE_DETAILS_TOP = 218, 84, 288
 local PAGER_TOP, FOOT_TOP = 676, 714
 local WIDTH, INSET = 460, 36
@@ -82,6 +83,14 @@ local function label(parent, font, x, y, width, page)
     Skin.Label(text, font, page)
     text:SetPoint("TOPLEFT", x, y)
     if width then text:SetWidth(width); text:SetJustifyH("LEFT") end
+    return text
+end
+
+local function listLabel(parent, x, y, width, detail)
+    local text = label(parent, detail and "GameFontDisableSmall" or "GameFontHighlightSmall", x, y, width)
+    if detail then text:SetFont(FONT_PATH, LIST_DETAIL_SIZE, "") end
+    text:SetHeight(15)
+    text:SetWordWrap(false)
     return text
 end
 
@@ -270,8 +279,7 @@ function UI.CreateOverviewList()
         row:SetSize(CONTENT_WIDTH, 34); row:SetPoint("TOPLEFT", INSET, -364 - (i - 1) * 38)
         Skin.ListRow(row)
         row.icon = rowIcon(row, "zone", 15, 4, 9)
-        row.name = label(row, "GameFontHighlightSmall", 24, 0, CONTENT_WIDTH - 87)
-        row.name:SetWordWrap(false); row.name:SetHeight(14)
+        row.name = listLabel(row, 24, 0, CONTENT_WIDTH - 87)
         row.percent = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 60, 0, 57)
         row.percent:SetJustifyH("RIGHT"); row.percent:SetHeight(14)
         row.bar = CreateFrame("StatusBar", nil, row)
@@ -279,9 +287,8 @@ function UI.CreateOverviewList()
         row.bar:SetSize(countX - OVERVIEW_ROW_PADDING - 9, 8)
         row.bar:SetPoint("TOPLEFT", OVERVIEW_ROW_PADDING, -19)
         Skin.Bar(row.bar); row.bar:SetMinMaxValues(0, 1)
-        row.count = label(row, "GameFontDisableSmall", countX, -16, OVERVIEW_COUNT_WIDTH)
-        row.count:SetFont(FONT_PATH, 11, "")
-        row.count:SetJustifyH("RIGHT"); row.count:SetWordWrap(false); row.count:SetHeight(15)
+        row.count = listLabel(row, countX, -16, OVERVIEW_COUNT_WIDTH, true)
+        row.count:SetJustifyH("RIGHT")
         row:SetScript("OnClick", function(self) UI.OpenOverviewZone(self.summary) end)
         row:SetScript("OnEnter", function(self)
             local s = self.summary
@@ -356,13 +363,9 @@ local function questRow(parent, y)
     row:SetSize(CONTENT_WIDTH, QUEST_ROW_HEIGHT); row:SetPoint("TOPLEFT", INSET, y)
     Skin.ListRow(row)
     row.icon = rowIcon(row, "quests", 22, 6)
-    row.name = label(row, "GameFontHighlightSmall", 34, -1, CONTENT_WIDTH - 55)
-    row.name:SetFont(FONT_PATH, 14, "")
-    row.name:SetWordWrap(false); row.name:SetHeight(18)
-    row.state = label(row, "GameFontHighlightSmall", 34, -19, CONTENT_WIDTH - 55)
-    row.state:SetFont(FONT_PATH, 12, "")
+    row.name = listLabel(row, 34, -1, CONTENT_WIDTH - 55)
+    row.state = listLabel(row, 34, -17, CONTENT_WIDTH - 55, true)
     row.state:SetTextColor(.85, .79, .69)
-    row.state:SetWordWrap(false); row.state:SetHeight(15)
     local chevron = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 16, -6, 12)
     chevron:SetFont(FONT_PATH, 17, ""); chevron:SetText("›")
     row:SetScript("OnEnter", function(self)
@@ -1693,12 +1696,8 @@ function UI.CreateBookList()
         row:SetPoint("TOPLEFT", INSET, -248 - (i - 1) * 34)
         Skin.ListRow(row)
         row.icon = rowIcon(row, "books", 18, 6)
-        row.name = label(row, "GameFontHighlightSmall", 29, -1, CONTENT_WIDTH - 51)
-        row.status = label(row, "GameFontDisableSmall", 29, -17, CONTENT_WIDTH - 51)
-        row.name:SetFont(FONT_PATH, 13, "")
-        row.status:SetFont(FONT_PATH, 11, "")
-        row.name:SetWordWrap(false); row.status:SetWordWrap(false)
-        row.name:SetHeight(16); row.status:SetHeight(15)
+        row.name = listLabel(row, 29, -1, CONTENT_WIDTH - 51)
+        row.status = listLabel(row, 29, -17, CONTENT_WIDTH - 51, true)
         local chevron = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 16, -5, 12)
         chevron:SetFont(FONT_PATH, 17, ""); chevron:SetText("›")
         row:SetScript("OnEnter", function(self)

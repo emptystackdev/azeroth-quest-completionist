@@ -1113,7 +1113,7 @@ test("controls and eight readable quest rows fit inside the frame",function()
         eq(#ui.rows, 8)
         for _, row in ipairs(ui.rows) do
             local icon, title, status = bounds(row.icon, row), bounds(row.name, row), bounds(row.state, row)
-            eq(row.name.fontSize, 14); eq(row.state.fontSize, 12); eq(row.icon.width, 22)
+            eq(row.icon.width, 22)
             assert(icon.x + icon.w < title.x)
             assert(title.y + title.h <= status.y and status.y + status.h < row.height)
         end
@@ -1217,7 +1217,7 @@ test("overview groups search and pagination keep world dungeons and other quests
     ui.overviewTabs[3].scripts.OnClick();eq(#ui.OverviewList(),1);eq(ui.overviewRows[1].summary.zoneID,-82)
 end)
 
-test("main tabs keep the same expanded height and pager position",function()
+test("main tabs share their expanded height, pager position and list typography",function()
     local ui=KH.UI
     KH.settings.expanded=false;ui.filter="ready";ui.searchText="123";ui.page=2
     ui.ShowView("zone");eq(ui.frame.height,352);eq(ui.details.shown,false)
@@ -1229,6 +1229,24 @@ test("main tabs keep the same expanded height and pager position",function()
         ui.ShowView(pair[1]);eq(ui.frame.height,height)
         local position = bounds(pair[2], ui.frame)
         eq(position.y, pager.y);eq(position.x, pager.x)
+    end
+    local lists = {{ui.rows, "state", ui.prev}, {ui.overviewRows, "count", ui.overviewPrev},
+        {ui.questRows, "state", ui.questPrev}, {ui.bookRows, "status", ui.bookPrev}}
+    local fontPath, titleSize, titleFlags = ui.overviewRows[1].name:GetFont()
+    local _, detailSize, detailFlags = ui.overviewRows[1].count:GetFont()
+    eq(titleSize, 10);eq(detailSize, 11)
+    for _, list in ipairs(lists) do
+        local rows, detailKey, prev = unpack(list)
+        for _, row in ipairs(rows) do
+            local path, size, flags = row.name:GetFont()
+            eq(path, fontPath);eq(size, titleSize);eq(flags, titleFlags)
+            path, size, flags = row[detailKey]:GetFont()
+            eq(path, fontPath);eq(size, detailSize);eq(flags, detailFlags)
+            local title, detail = bounds(row.name, row), bounds(row[detailKey], row)
+            assert(title.y + title.h <= detail.y and detail.y + detail.h < row.height)
+        end
+        local last = bounds(rows[#rows], ui.frame)
+        assert(last.y + last.h < bounds(prev, ui.frame).y)
     end
     eq(ui.zonePanel.shown,true);eq(ui.overallPanel.shown,false)
     eq(ui.filter,"ready");eq(ui.searchText,"123")
