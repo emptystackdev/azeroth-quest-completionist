@@ -14,6 +14,8 @@ Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the 
 
 Open a quest card and click **Report a bug** / **Zgłoś błąd**. Copy the report, open the GitHub form at the address shown, and describe what you saw and what you expected. You can write in English or Polish. [Open the quest report form](https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml)
 
+For interface, startup or other addon issues, development builds have **Report a bug** in the main window and the **`/aqc bug`** command. The report can be copied while quest data is loading. [Open the addon issue form](https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=addon-report.yml)
+
 ## Build and test
 
 ```sh

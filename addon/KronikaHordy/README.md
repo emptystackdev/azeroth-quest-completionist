@@ -81,6 +81,7 @@ Wersja 0.3.0 zachowuje reguły liczenia: `Core.lua` jest identyczny bajtowo z we
 - Najedź na zadanie, aby zobaczyć status, minimalny poziom i pierwszy punkt startowy. **Kliknięcie nazwy otwiera kartę questa**, zarówno w **Strefie**, jak i w **Questach**. Karta pokazuje warunki, początek, cele i źródła przedmiotów, oddanie i dalsze etapy według Questie. Przyjęte zadania mogą też pokazać postęp celów z gry. Shift+klik wstawia link do otwartego czatu, jeżeli klient potrafi go utworzyć.
 - Użyj **Treść do skopiowania**, aby zaznaczyć zawartość karty razem ze źródłem.
 - **Raport** otwiera tekst do skopiowania przez Ctrl+C. Można przekazać go do dalszego audytu strefy.
+- W wersji rozwojowej **Zgłoś błąd** w nagłówku panelu otwiera raport addonu, np. przy problemie z interfejsem lub wczytywaniem danych Questie. Okno zawiera adres osobnego formularza i dane do skopiowania.
 
 | Komenda | Działanie |
 | --- | --- |
@@ -89,6 +90,7 @@ Wersja 0.3.0 zachowuje reguły liczenia: `Core.lua` jest identyczny bajtowo z we
 | `/aqc auto` | Śledzenie bieżącej strefy |
 | `/aqc reset` | Przywrócenie położenia i skali oraz pokazanie panelu |
 | `/aqc raport` | Raport wybranej strefy |
+| `/aqc bug` | Zgłoszenie błędu addonu |
 | `/aqc debug` | Ostatni błąd odczytu, jeżeli wystąpił |
 | `/aqc language` | Wybór języka |
 
