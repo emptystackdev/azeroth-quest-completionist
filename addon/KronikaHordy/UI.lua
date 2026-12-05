@@ -19,7 +19,7 @@ local CARD_WIDTH, CARD_HEIGHT = 584, 584
 local CARD_INSET, CARD_BOTTOM, CARD_PAGE_MARGIN = 24, 65, 15
 local CARD_PAGE_WIDTH = CARD_WIDTH - 2 * CARD_INSET - 22
 local CARD_TEXT_WIDTH = CARD_PAGE_WIDTH - 2 * CARD_PAGE_MARGIN
-local CARD_TITLE_SIZE, CARD_META_SIZE, PET_PREVIEW_HEIGHT = 28, 14, 177
+local CARD_TITLE_SIZE, CARD_META_SIZE, PET_PREVIEW_HEIGHT = 28, 14, 225
 local QUEST_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml"
 local ADDON_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=addon-report.yml"
 local filters = {{"remaining", "quest.remaining"}, {"ready", "quest.ready_filter"}, {"done", "quest.done_filter"}, {"extra", "quest.outside_progress"}, {"all", "quest.all"}}
