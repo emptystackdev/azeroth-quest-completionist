@@ -780,6 +780,35 @@ test("a completed quest card opens a GitHub report without the name, realm, or r
     C_AddOns = addOns
 end)
 
+test("addon reports open from the header and slash command while waiting for quest data", function()
+    local ui = KH.UI
+    local savedError = KH.lastError
+    Questie.started = false
+    KH.lastError = "Private server text for Mira Paprotnik at TestRealm"
+    KH.Refresh()
+    assert(not ui.summary and ui.loading and ui.bugReport:IsShown())
+    ui.bugReport.scripts.OnClick()
+    local dialog = ui.textWindow
+    local report = dialog.box:GetText()
+    assert(dialog:IsShown() and dialog.issueField:IsShown() and dialog.box.focus)
+    eq(dialog.TitleText:GetText(), "Zgłoś błąd addonu")
+    eq(dialog.issueField:GetText(),
+        "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=addon-report.yml")
+    assert(report:find("QuestieDB", 1, true))
+    assert(report:find("View: zone | Zone data available: false", 1, true))
+    for _, private in ipairs({"Mira Paprotnik", "TestRealm", "Private server text"}) do
+        assert(not report:find(private, 1, true))
+    end
+    dialog:Hide()
+    SlashCmdList.KRONIKAHORDY("bug")
+    assert(dialog:IsShown())
+    eq(dialog.box:GetText(), report)
+    dialog:Hide()
+    KH.lastError = savedError
+    Questie.started = true
+    KH.Refresh()
+end)
+
 test("name fallback handles absent surnames, already joined names and realm-style naming",function()
     local original,regional=UnitNameUnmodified,RegionalUniqueNamesEnabled
     for _,surname in ipairs({false,""}) do
@@ -1036,6 +1065,10 @@ test("title and full character name align below the top edge",function()
     eq(title.x,character.x)
     assert(title.x+title.w<=bounds(ui.frame.CloseButton,ui.frame).x)
     assert(character.y>=title.y+title.h)
+    local report, mode = bounds(ui.bugReport, ui.frame), bounds(ui.modeButton, ui.frame)
+    assert(report.y >= title.y + title.h)
+    assert(character.x + character.w <= report.x)
+    assert(report.x + report.w <= mode.x)
 end)
 
 test("window background fills available space at compact and expanded sizes",function()

@@ -6,6 +6,7 @@ local Skin = KH.Skin
 local ROWS = 10
 local WIDTH, INSET = 460, 36
 local CONTENT_WIDTH = WIDTH - 2 * INSET
+local HEADER_REPORT_X, HEADER_ACTION_Y, HEADER_ACTION_HEIGHT = WIDTH - 229, -48, 22
 local COLUMN_WIDTH = (CONTENT_WIDTH - 24) / 2
 local CARD_WIDTH, CARD_HEIGHT = 584, 584
 local CARD_INSET, CARD_BOTTOM, CARD_PAGE_MARGIN = 24, 65, 15
@@ -13,6 +14,7 @@ local CARD_PAGE_WIDTH = CARD_WIDTH - 2 * CARD_INSET - 22
 local CARD_TEXT_WIDTH = CARD_PAGE_WIDTH - 2 * CARD_PAGE_MARGIN
 local CARD_TITLE_SIZE, CARD_META_SIZE = 28, 14
 local QUEST_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml"
+local ADDON_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=addon-report.yml"
 local filters = {{"remaining", "quest.remaining"}, {"ready", "quest.ready_filter"}, {"done", "quest.done_filter"}, {"extra", "quest.other"}, {"all", "quest.all"}}
 local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}}
 local questFilters = {{"all", "quest.all_missing"}, {"available", "quest.available_now"}}
@@ -443,7 +445,7 @@ function UI.Create()
     f:SetSize(WIDTH, 324); f:SetFrameStrata("MEDIUM"); f:SetClampedToScreen(true)
     f:SetMovable(true); f:EnableMouse(true)
     f.TitleText:SetText(KH.displayName)
-    UI.character = label(f, "GameFontDisableSmall", INSET, -52, CONTENT_WIDTH - 108)
+    UI.character = label(f, "GameFontDisableSmall", INSET, -52, HEADER_REPORT_X - INSET - 6)
     UI.character:SetWordWrap(false); UI.character:SetHeight(14)
     UI.character:SetText(playerName())
     f:SetScale(KH.settings.scale)
@@ -454,7 +456,7 @@ function UI.Create()
 
     -- Only the title bar drags. Rows remain usable while the panel is pinned.
     local drag = CreateFrame("Frame", nil, f)
-    drag:SetPoint("TOPLEFT", 10, -8); drag:SetPoint("TOPRIGHT", -147, -8); drag:SetHeight(64)
+    drag:SetPoint("TOPLEFT", 10, -8); drag:SetPoint("TOPRIGHT", -147, -8); drag:SetHeight(-HEADER_ACTION_Y - 8)
     drag:EnableMouse(true); drag:RegisterForDrag("LeftButton")
     drag:SetScript("OnDragStart", function() if not KH.settings.locked then f:StartMoving() end end)
     drag:SetScript("OnDragStop", function()
@@ -462,12 +464,17 @@ function UI.Create()
         local point, _, relativePoint, x, y = f:GetPoint()
         KH.settings.position = {point = point, relativePoint = relativePoint, x = x, y = y}
     end)
-    local language = button(f, KH.Locale.Current():sub(1, 2):upper(), WIDTH - 83, -40, 42,
+    UI.bugReport = button(f, L("report.quest_title"), HEADER_REPORT_X, HEADER_ACTION_Y, 82,
+        function() UI.OpenBugReport() end, "quiet")
+    UI.bugReport:SetHeight(HEADER_ACTION_HEIGHT)
+    local language = button(f, KH.Locale.Current():sub(1, 2):upper(), WIDTH - 83, HEADER_ACTION_Y, 42,
         function() UI.OpenLanguage() end, "quiet")
+    language:SetHeight(HEADER_ACTION_HEIGHT)
     language:SetScript("OnEnter", function(self) tip(self, L("locale.title"), {L("locale.hint")}) end)
     language:SetScript("OnLeave", UI.HideTooltip)
     UI.modeButton = button(f, L(KronikaAzerothPreferences.ultraCompletionist and "mode.active_button" or "mode.button"),
-        WIDTH - 141, -40, 54, function() UI.OpenCompletionMode() end, "quiet")
+        WIDTH - 141, HEADER_ACTION_Y, 54, function() UI.OpenCompletionMode() end, "quiet")
+    UI.modeButton:SetHeight(HEADER_ACTION_HEIGHT)
     UI.modeButton:SetScript("OnEnter", function(self) tip(self, L("mode.title"), {L("mode.description")}) end)
     UI.modeButton:SetScript("OnLeave", UI.HideTooltip)
     f:SetScript("OnHide", function() if UI.completionMode then UI.completionMode:Hide() end end)
@@ -794,6 +801,13 @@ local function reportContext()
         string.format("WoW: Forever | Build: %s | Locale: %s | Mode: %s", build or "?", KH.Locale.Current(), mode),
         string.format("Faction: %s | Class: %s | Level: %s", faction or "?", class or "?", level or "?"),
     }
+end
+
+function UI.OpenBugReport()
+    local lines = reportContext()
+    lines[#lines + 1] = string.format("View: %s | Zone data available: %s",
+        KH.settings.view, tostring(UI.summary ~= nil))
+    copyWindow(L("report.addon_title"), table.concat(lines, "\n"), ADDON_ISSUE_URL)
 end
 
 local function openQuestReport(q)

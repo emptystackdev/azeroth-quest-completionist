@@ -158,6 +158,7 @@ SlashCmdList.KRONIKAHORDY = function(msg)
     elseif command == "strefa" or command == "zone" then KH.UI.OpenZones()
     elseif command == "auto" then KH.settings.zoneID = nil; KH.Refresh()
     elseif command == "raport" or command == "report" then KH.UI.Report()
+    elseif command == "bug" or command == "blad" then KH.UI.OpenBugReport()
     elseif command == "language" or command == "jezyk" then KH.UI.OpenLanguage()
     elseif command == "debug" then print(KH.displayName .. " · " .. (KH.lastError or L("command.no_errors")))
     elseif command == "help" or command == "pomoc" then

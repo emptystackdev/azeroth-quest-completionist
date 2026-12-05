@@ -1,0 +1,22 @@
+name: Addon bug
+description: Report interface, startup, language, or other addon problems.
+title: "[Addon] "
+body:
+  - type: markdown
+    attributes:
+      value: "English and Polish reports are welcome. Zgłoszenia przyjmujemy po polsku i angielsku."
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What happened and what did you expect?
+      description: Describe the problem and how to reproduce it. Opisz problem i kroki potrzebne do jego odtworzenia.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic details
+      description: If available, paste the text from /aqc bug. Jeśli możesz, wklej tekst z /aqc bug.
+      render: text
+    validations:
+      required: false
