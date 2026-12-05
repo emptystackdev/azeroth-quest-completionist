@@ -115,6 +115,7 @@ function methods:GetPoint() return unpack(self.point or {"CENTER",UIParent,"CENT
 function methods:ClearAllPoints() self.point=nil;self.points={};self.allPoints=false end
 function methods:SetTexture(path) self.texture=path end
 function methods:SetTexCoord(...) self.uv={...} end
+function methods:SetVertexColor(...) self.vertexColor={...} end
 function methods:SetTextColor(...) self.textColor={...} end
 function methods:SetJustifyH(value) self.justifyH=value end
 function methods:SetWordWrap(value) self.wordWrap=value end
@@ -1282,6 +1283,17 @@ test("header shortcut, four tabs, and book controls fit without overlap", functi
         local rect = bounds(row, ui.frame)
         assert(rect.y + rect.h < ui.frame.height)
     end
+    local cells = {}
+    local pin = ui.currentZone.icon
+    assert(pin.texture:find("Media\\Icons.tga", 1, true))
+    for i, tab in ipairs(ui.viewTabs) do
+        eq(tab.icon.texture, pin.texture)
+        eq(tab.icon.uv[3], 2 / 128)
+        assert(not cells[tab.icon.uv[1]])
+        cells[tab.icon.uv[1]] = true
+        assert(i == 4 and tab.icon.vertexColor[1] > .9 or i ~= 4 and tab.icon.vertexColor[1] < .8)
+    end
+    assert(pin.uv[3] > ui.viewTabs[1].icon.uv[3])
     ui.ShowView(oldView)
 end)
 

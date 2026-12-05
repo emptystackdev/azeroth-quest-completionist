@@ -17,17 +17,6 @@ local CARD_TITLE_SIZE, CARD_META_SIZE = 28, 14
 local QUEST_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml"
 local ADDON_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=addon-report.yml"
 local filters = {{"remaining", "quest.remaining"}, {"ready", "quest.ready_filter"}, {"done", "quest.done_filter"}, {"extra", "quest.outside_progress"}, {"all", "quest.all"}}
-local icons = {
-    zone = "Interface\\Icons\\INV_Misc_Map_01",
-    overall = "Interface\\Icons\\Achievement_Level_60",
-    quests = "Interface\\Icons\\INV_Scroll_03",
-    books = "Interface\\Icons\\INV_Misc_Book_09",
-    report = "Interface\\Icons\\INV_Misc_Note_01",
-    ready = "Interface\\GossipFrame\\ActiveQuestIcon",
-    available = "Interface\\GossipFrame\\AvailableQuestIcon",
-    done = "Interface\\Buttons\\UI-CheckBox-Check",
-    blocked = "Interface\\Icons\\INV_Misc_Lockbox_1",
-}
 local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}, {"books", "books.title"}}
 local viewLabel = {}
 for _, view in ipairs(views) do viewLabel[view[1]] = view[2] end
@@ -133,16 +122,16 @@ local function button(parent, text, x, y, width, callback, style, fontSize)
     return b
 end
 
-local function rowIcon(frame, texture, size, offset)
+local function rowIcon(frame, key, size, offset, offsetY)
     local icon = frame:CreateTexture(nil, "ARTWORK")
     icon:SetSize(size, size)
-    icon:SetPoint("LEFT", frame, "LEFT", offset, 0)
-    icon:SetTexture(texture)
+    icon:SetPoint("LEFT", frame, "LEFT", offset, offsetY or 0)
+    Skin.SetIcon(icon, key)
     return icon
 end
 
-local function buttonIcon(control, texture)
-    rowIcon(control, texture, 15, 5)
+local function buttonIcon(control, key)
+    control.icon = rowIcon(control, key, 17, 5)
     control.caption:ClearAllPoints()
     control.caption:SetPoint("TOPLEFT", 25, 0)
     control.caption:SetPoint("BOTTOMRIGHT", -3, 0)
@@ -267,7 +256,7 @@ function UI.CreateOverviewList()
         local row = CreateFrame("Button", nil, f)
         row:SetSize(CONTENT_WIDTH, 34); row:SetPoint("TOPLEFT", INSET, -364 - (i - 1) * 38)
         Skin.ListRow(row)
-        row.icon = rowIcon(row, icons.zone, 15, 4)
+        row.icon = rowIcon(row, "zone", 15, 4, 9)
         row.name = label(row, "GameFontHighlightSmall", 24, 0, CONTENT_WIDTH - 87)
         row.name:SetWordWrap(false); row.name:SetHeight(14)
         row.percent = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 60, 0, 57)
@@ -321,7 +310,7 @@ function UI.RenderOverview()
         row.summary = s; row:SetShown(s ~= nil)
         if s then
             local p = knownPercent(s)
-            row.icon:SetTexture(p == 100 and icons.done or UI.overviewGroup == "dungeons" and icons.quests or icons.zone)
+            Skin.SetIcon(row.icon, p == 100 and "done" or UI.overviewGroup == "dungeons" and "dungeon" or "zone")
             row.name:SetText((p == 100 and "|cff73cf73" or "|cfffff2ad") .. s.zoneName .. "|r")
             row.percent:SetText(p and (math.floor(p) .. "%") or "—")
             row.bar:SetValue(p and p / 100 or 0)
@@ -352,7 +341,7 @@ local function questRow(parent, y)
     local row = CreateFrame("Button", nil, parent)
     row:SetSize(CONTENT_WIDTH, 23); row:SetPoint("TOPLEFT", INSET, y)
     Skin.ListRow(row)
-    row.icon = rowIcon(row, icons.quests, 14, 6)
+    row.icon = rowIcon(row, "quests", 15, 6)
     row.name = label(row, "GameFontHighlightSmall", 26, 0, CONTENT_WIDTH - 46)
     row.state = label(row, "GameFontDisableSmall", 26, -12, CONTENT_WIDTH - 46)
     row.name:SetFont(FONT_PATH, 11, "")
@@ -393,7 +382,7 @@ local function renderQuestRow(row, q, showZone, showProgress)
     if not q then return end
     local level = q.level and q.level > 0 and q.level or "?"
     local statusText, status = questStatus(q, showProgress)
-    row.icon:SetTexture(icons[status] or (status == "excluded" and icons.blocked) or icons.quests)
+    Skin.SetIcon(row.icon, status == "excluded" and "blocked" or status)
     row.name:SetText("|cffffd17d[" .. level .. "]|r |cff" .. KH.Core.colors[status] .. q.name .. "|r")
     local group = q.group == "optional" and L("quest.breadcrumb_suffix") or q.group == "repeatable" and L("quest.repeatable_suffix") or ""
     local reason = status == "blocked" and (KH.Locale.Reason(q.reason) or statusText) or statusText
@@ -515,14 +504,14 @@ function UI.Create()
     UI.currentZone = button(f, L("zone.current"), HEADER_ZONE_X, HEADER_ACTION_Y, HEADER_ZONE_WIDTH,
         UI.OpenCurrentZone, "standard", 11)
     UI.currentZone:SetHeight(HEADER_ACTION_HEIGHT)
-    buttonIcon(UI.currentZone, icons.zone)
+    buttonIcon(UI.currentZone, "pin")
     UI.currentZone:SetScript("OnEnter", function(self)
         tip(self, L("zone.current"), {UI.currentZoneName or L("zone.open_current")})
     end)
     UI.currentZone:SetScript("OnLeave", UI.HideTooltip)
     UI.bugReport = button(f, "", HEADER_REPORT_X, HEADER_ACTION_Y, 23,
         function() UI.OpenBugReport() end, "quiet")
-    rowIcon(UI.bugReport, icons.report, 15, 4)
+    rowIcon(UI.bugReport, "report", 17, 3)
     UI.bugReport:SetHeight(HEADER_ACTION_HEIGHT)
     UI.bugReport:SetScript("OnEnter", function(self) tip(self, L("report.quest_title"), {}) end)
     UI.bugReport:SetScript("OnLeave", UI.HideTooltip)
@@ -542,7 +531,7 @@ function UI.Create()
     for i, spec in ipairs(views) do
         local b = button(f, L(spec[2]), INSET + (i - 1) * 97, -80, 93,
             function() UI.ShowView(spec[1]) end, "tab", 13)
-        buttonIcon(b, icons[spec[1]])
+        buttonIcon(b, spec[1])
         selectionMarker(b); UI.viewTabs[i] = b
     end
     UI.zonePanel = CreateFrame("Frame", nil, f); UI.zonePanel:SetAllPoints()
@@ -659,6 +648,7 @@ function UI.Layout()
     for i, b in ipairs(UI.viewTabs) do
         local selected = views[i][1] == view
         b:SetEnabled(not selected); b.selected:SetShown(selected)
+        Skin.SetIcon(b.icon, views[i][1], selected)
     end
     UI.lock:ClearAllPoints(); UI.refresh:ClearAllPoints()
     UI.lock:SetPoint("TOPLEFT", INSET + (quests and 239 or overall and 0 or 72), quests and -116 or -246)
@@ -1032,7 +1022,7 @@ local function showCard(title, subtitle, sections, previous, page, quest)
                 control.marker:SetPoint("RIGHT", -9, 0)
                 control.marker:SetJustifyH("RIGHT")
                 control.marker:SetFont(FONT_PATH, 13, "")
-                control.mapIcon = rowIcon(control, icons.zone, 14, CARD_TEXT_WIDTH - 81)
+                control.mapIcon = rowIcon(control, "pin", 15, CARD_TEXT_WIDTH - 81)
                 f.actions[actionIndex] = control
             end
             control:ClearAllPoints()
@@ -1681,7 +1671,7 @@ function UI.CreateBookList()
         row:SetSize(CONTENT_WIDTH, 26)
         row:SetPoint("TOPLEFT", INSET, -248 - (i - 1) * 27)
         Skin.ListRow(row)
-        row.icon = rowIcon(row, icons.books, 16, 6)
+        row.icon = rowIcon(row, "books", 16, 6)
         row.name = label(row, "GameFontHighlightSmall", 29, -1, CONTENT_WIDTH - 51)
         row.status = label(row, "GameFontDisableSmall", 29, -14, CONTENT_WIDTH - 51)
         row.name:SetWordWrap(false); row.status:SetWordWrap(false)
@@ -1745,7 +1735,7 @@ function UI.RenderBookList()
         row.entry = entry
         row:SetShown(entry ~= nil)
         if entry then
-            row.icon:SetTexture(entry.status == "delivered" and icons.done or entry.status == "held" and icons.ready or icons.books)
+            Skin.SetIcon(row.icon, entry.status == "delivered" and "done" or entry.status == "held" and "held" or "books")
             row.name:SetText(entry.name)
             row.status:SetText(entry.zone .. " · " .. L("books.status." .. entry.status))
         end
