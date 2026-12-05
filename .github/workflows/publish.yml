@@ -141,8 +141,8 @@ jobs:
               changelogType: "markdown",
               gameVersions: [17053],
               relations: {projects: [
-                {slug: "questie", projectID: "334372", type: "requiredDependency"},
-                {slug: "questiedb", projectID: "1696795", type: "requiredDependency"}
+                {slug: "questie", projectID: 334372, type: "requiredDependency"},
+                {slug: "questiedb", projectID: 1696795, type: "requiredDependency"}
               ]}
             }' > metadata.json
           curl --silent --show-error --fail-with-body --max-time 120 \
