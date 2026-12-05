@@ -3,6 +3,7 @@ local Skin = {}
 KH.Skin = Skin
 
 local FONT = "Interface\\AddOns\\KronikaHordy\\Fonts\\NotoSerif-Regular.ttf"
+local ICON_ATLAS = "Interface\\AddOns\\KronikaHordy\\Media\\Icons.tga"
 
 local palette = {
     ground = {.067, .053, .042},
@@ -15,6 +16,27 @@ local palette = {
     ivory = {.962, .918, .846},
     muted = {.747, .677, .566},
 }
+
+-- Zero-based cells in the 4 × 4 atlas drawn by addon/build_icons.py.
+local iconCells = {
+    zone = 0, overall = 1, quests = 2, books = 3,
+    pin = 4, report = 5, ready = 6, available = 7,
+    active = 8, done = 9, blocked = 10, dungeon = 11, held = 12,
+}
+local iconColors = {
+    pin = palette.gold, ready = palette.gold, available = palette.gold,
+    active = palette.ivory, done = {.45, .81, .45}, held = palette.ivory,
+}
+
+function Skin.SetIcon(texture, key, selected)
+    local cell = iconCells[key] or iconCells.quests
+    local column, row = cell % 4, math.floor(cell / 4)
+    texture:SetTexture(ICON_ATLAS)
+    -- Sample inside each cell's transparent padding.
+    texture:SetTexCoord((column * 32 + 2) / 128, (column * 32 + 30) / 128,
+        (row * 32 + 2) / 128, (row * 32 + 30) / 128)
+    texture:SetVertexColor(unpack(selected and palette.gold or iconColors[key] or palette.muted))
+end
 
 Skin.buttonThemes = {
     standard = {fill = palette.row, border = palette.brass, text = palette.ivory,

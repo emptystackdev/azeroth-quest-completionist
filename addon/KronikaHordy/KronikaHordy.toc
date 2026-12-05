@@ -3,7 +3,7 @@
 ## Notes: Czytelny postep questow strefy w WoW: Forever. Wymaga Questie.
 ## Notes-enUS: Track quest completion and plan dungeon runs in WoW: Forever.
 ## Author: emptystackdev
-## Version: 0.14.0-beta.1
+## Version: 0.15.0-beta.1
 ## OptionalDeps: Questie, QuestieDB, TomTom, ForeverRosettaStone, ForeverDungeonJournal
 ## SavedVariables: KronikaAzerothPreferences
 ## SavedVariablesPerCharacter: KronikaHordySettings
@@ -18,6 +18,10 @@ QuestNotes.lua
 ZoneLore.lua
 QuestStories.lua
 Compendium.lua
+BookData.lua
+Books.lua
+BookMap.lua
+BookMap.xml
 DungeonRunStages.lua
 DungeonGuide.lua
 QuestProgress.lua

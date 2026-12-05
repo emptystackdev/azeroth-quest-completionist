@@ -4,9 +4,16 @@ local UI = {}
 KH.UI = UI
 local Skin = KH.Skin
 local ROWS = 10
+local ZONE_QUEST_ROWS, GLOBAL_QUEST_ROWS, BOOK_ROWS = 8, 12, 12
+local QUEST_ROW_HEIGHT, QUEST_ROW_STEP = 35, 36
+local LIST_DETAIL_SIZE = 11
+local GLOBAL_QUEST_TOP, ZONE_QUEST_TOP, ZONE_DETAILS_TOP = 218, 84, 288
+local PAGER_TOP, FOOT_TOP = 676, 714
 local WIDTH, INSET = 460, 36
 local CONTENT_WIDTH = WIDTH - 2 * INSET
-local HEADER_REPORT_X, HEADER_ACTION_Y, HEADER_ACTION_HEIGHT = WIDTH - 229, -48, 22
+local HEADER_EXTRA, HEADER_ZONE_WIDTH = 28, 232
+local HEADER_REPORT_X, HEADER_ACTION_Y, HEADER_ACTION_HEIGHT = WIDTH - 168, -69, 22
+local FULL_HEIGHT, COMPACT_HEIGHT = 758 + HEADER_EXTRA, 324 + HEADER_EXTRA
 local COLUMN_WIDTH = (CONTENT_WIDTH - 24) / 2
 local CARD_WIDTH, CARD_HEIGHT = 584, 584
 local CARD_INSET, CARD_BOTTOM, CARD_PAGE_MARGIN = 24, 65, 15
@@ -15,11 +22,16 @@ local CARD_TEXT_WIDTH = CARD_PAGE_WIDTH - 2 * CARD_PAGE_MARGIN
 local CARD_TITLE_SIZE, CARD_META_SIZE = 28, 14
 local QUEST_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml"
 local ADDON_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=addon-report.yml"
-local filters = {{"remaining", "quest.remaining"}, {"ready", "quest.ready_filter"}, {"done", "quest.done_filter"}, {"extra", "quest.other"}, {"all", "quest.all"}}
-local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}}
-local questFilters = {{"all", "quest.all_missing"}, {"available", "quest.available_now"}}
-local overviewGroups = {{"world", "zone.list"}, {"dungeons", "dungeon.list"}, {"other", "quest.other"}}
+local filters = {{"remaining", "quest.remaining"}, {"ready", "quest.ready_filter"}, {"done", "quest.done_filter"}, {"extra", "quest.outside_progress"}, {"all", "quest.all"}}
+local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}, {"books", "books.title"}}
+local viewLabel = {}
+for _, view in ipairs(views) do viewLabel[view[1]] = view[2] end
+local bookFilters = {{"all", "quest.all"}, {"missing", "books.only_missing"}, {"zone", "books.current_zone"}}
+local bookMapModes = {{false, "books.pins_hidden"}, {"missing", "books.only_missing"}, {"all", "quest.all"}}
+local questFilters = {{"all", "quest.all"}, {"ready", "quest.ready_filter"}, {"available", "quest.available_now"}}
+local overviewGroups = {{"world", "zone.list"}, {"dungeons", "dungeon.list"}, {"other", "overview.other_categories"}}
 local OVERVIEW_ROWS = 8
+local OVERVIEW_COUNT_WIDTH, OVERVIEW_ROW_PADDING = 100, 4
 local FONT_PATH = "Interface\\AddOns\\KronikaHordy\\Fonts\\NotoSerif-Regular.ttf"
 local fontObjects, fontCount = {}, 0
 
@@ -74,6 +86,14 @@ local function label(parent, font, x, y, width, page)
     return text
 end
 
+local function listLabel(parent, x, y, width, detail)
+    local text = label(parent, detail and "GameFontDisableSmall" or "GameFontHighlightSmall", x, y, width)
+    if detail then text:SetFont(FONT_PATH, LIST_DETAIL_SIZE, "") end
+    text:SetHeight(15)
+    text:SetWordWrap(false)
+    return text
+end
+
 local counterFields = {{"activeAll", "quest.in_progress"}, {"readyAll", "quest.ready"}, {"available", "quest.available"}, {"blocked", "quest.conditions"}}
 
 local function counters(parent, y)
@@ -115,6 +135,28 @@ local function button(parent, text, x, y, width, callback, style, fontSize)
     Skin.Button(b, style)
     b:SetScript("OnClick", callback)
     return b
+end
+
+local function mainPager(parent, y, previous, nextPage)
+    local back = button(parent, "‹", 64, -y, 36, previous, "primary", 20)
+    local forward = button(parent, "›", 360, -y, 36, nextPage, "primary", 20)
+    return back, forward, label(parent, "GameFontHighlightSmall", 110, -y - 7, 240)
+end
+
+local function rowIcon(frame, key, size, offset, offsetY)
+    local icon = frame:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(size, size)
+    icon:SetPoint("LEFT", frame, "LEFT", offset, offsetY or 0)
+    Skin.SetIcon(icon, key)
+    return icon
+end
+
+local function buttonIcon(control, key)
+    control.icon = rowIcon(control, key, 17, 5)
+    control.caption:ClearAllPoints()
+    control.caption:SetPoint("TOPLEFT", 25, 0)
+    control.caption:SetPoint("BOTTOMRIGHT", -3, 0)
+    control.caption:SetJustifyH("LEFT")
 end
 
 local function tip(frame, title, lines)
@@ -182,13 +224,27 @@ function UI.OverviewList()
 end
 
 function UI.ShowView(view)
-    KH.settings.view = (view == "overall" or view == "quests") and view or "zone"
+    KH.settings.view = viewLabel[view] and view or "zone"
+    if KH.settings.view ~= "zone" then KH.settings.expanded = true end
     UI.HideTooltip()
     if UI.picker then UI.picker:Hide() end
     if UI.search then UI.search:ClearFocus() end
     if UI.overviewSearch then UI.overviewSearch:ClearFocus() end
     if UI.questSearch then UI.questSearch:ClearFocus() end
-    UI.Layout(); UI.Render(); UI.RenderOverall()
+    if UI.bookSearch then UI.bookSearch:ClearFocus() end
+    if UI.questCard and UI.questCard:IsShown() and not UI.questCard.afterDismiss then UI.questCard:Hide() end
+    UI.Layout(); UI.Render(); UI.RenderOverall(); UI.RenderBookList()
+end
+
+function UI.OpenCurrentZone()
+    if KH.settings.zoneID then
+        UI.page, UI.filter, UI.searchText = 1, "remaining", ""
+        UI.search:SetText("")
+        UI.summary = nil
+    end
+    KH.settings.zoneID, KH.settings.expanded = nil, true
+    UI.ShowView("zone")
+    KH.Refresh()
 end
 
 function UI.OpenOverviewZone(s)
@@ -206,9 +262,6 @@ end
 function UI.CreateOverviewList()
     local f = UI.overallPanel
     UI.worldLore = button(f, L("lore.zones"), INSET + 155, -246, 112, function() UI.OpenWorldLore() end)
-    UI.overviewOrder = label(f, "GameFontDisableSmall", INSET + 273, -253, CONTENT_WIDTH - 273)
-    UI.overviewOrder:SetText(L("overview.sort_completed"))
-    UI.overviewOrder:SetJustifyH("RIGHT")
     Skin.Divider(f, INSET, -282, CONTENT_WIDTH)
     UI.overviewTabs = {}
     for i, spec in ipairs(overviewGroups) do
@@ -226,15 +279,17 @@ function UI.CreateOverviewList()
         local row = CreateFrame("Button", nil, f)
         row:SetSize(CONTENT_WIDTH, 34); row:SetPoint("TOPLEFT", INSET, -364 - (i - 1) * 38)
         Skin.ListRow(row)
-        row.name = label(row, "GameFontHighlightSmall", 3, 0, CONTENT_WIDTH - 64)
-        row.name:SetWordWrap(false); row.name:SetHeight(14)
+        row.icon = rowIcon(row, "zone", 15, 4, 9)
+        row.name = listLabel(row, 24, 0, CONTENT_WIDTH - 87)
         row.percent = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 60, 0, 57)
         row.percent:SetJustifyH("RIGHT"); row.percent:SetHeight(14)
         row.bar = CreateFrame("StatusBar", nil, row)
-        row.bar:SetSize(152, 8); row.bar:SetPoint("TOPLEFT", 3, -19)
+        local countX = CONTENT_WIDTH - OVERVIEW_COUNT_WIDTH - OVERVIEW_ROW_PADDING
+        row.bar:SetSize(countX - OVERVIEW_ROW_PADDING - 9, 8)
+        row.bar:SetPoint("TOPLEFT", OVERVIEW_ROW_PADDING, -19)
         Skin.Bar(row.bar); row.bar:SetMinMaxValues(0, 1)
-        row.count = label(row, "GameFontDisableSmall", 168, -17, CONTENT_WIDTH - 171)
-        row.count:SetJustifyH("RIGHT"); row.count:SetWordWrap(false); row.count:SetHeight(14)
+        row.count = listLabel(row, countX, -16, OVERVIEW_COUNT_WIDTH, true)
+        row.count:SetJustifyH("RIGHT")
         row:SetScript("OnClick", function(self) UI.OpenOverviewZone(self.summary) end)
         row:SetScript("OnEnter", function(self)
             local s = self.summary
@@ -251,14 +306,12 @@ function UI.CreateOverviewList()
         UI.overviewRows[i] = row
     end
     UI.overviewEmpty = label(f, "GameFontHighlight", INSET + 6, -382, CONTENT_WIDTH - 12)
-    UI.overviewPrev = button(f, "<", 64, -676, 32, function()
+    UI.overviewPrev, UI.overviewNext, UI.overviewPages = mainPager(f, PAGER_TOP, function()
         UI.overviewPage = math.max(1, (UI.overviewPage or 1) - 1); UI.RenderOverview()
-    end)
-    UI.overviewPages = label(f, "GameFontHighlightSmall", 105, -683, 250)
-    UI.overviewNext = button(f, ">", 364, -676, 32, function()
+    end, function()
         UI.overviewPage = (UI.overviewPage or 1) + 1; UI.RenderOverview()
     end)
-    UI.overviewFoot = label(f, "GameFontDisableSmall", 64, -714, 332)
+    UI.overviewFoot = label(f, "GameFontDisableSmall", 64, -FOOT_TOP, 332)
     UI.overviewFoot:SetHeight(14); UI.overviewFoot:SetWordWrap(false)
 end
 
@@ -279,6 +332,7 @@ function UI.RenderOverview()
         row.summary = s; row:SetShown(s ~= nil)
         if s then
             local p = knownPercent(s)
+            Skin.SetIcon(row.icon, p == 100 and "done" or UI.overviewGroup == "dungeons" and "dungeon" or "zone")
             row.name:SetText((p == 100 and "|cff73cf73" or "|cfffff2ad") .. s.zoneName .. "|r")
             row.percent:SetText(p and (math.floor(p) .. "%") or "—")
             row.bar:SetValue(p and p / 100 or 0)
@@ -307,15 +361,14 @@ end
 
 local function questRow(parent, y)
     local row = CreateFrame("Button", nil, parent)
-    row:SetSize(CONTENT_WIDTH, 23); row:SetPoint("TOPLEFT", INSET, y)
+    row:SetSize(CONTENT_WIDTH, QUEST_ROW_HEIGHT); row:SetPoint("TOPLEFT", INSET, y)
     Skin.ListRow(row)
-    row.name = label(row, "GameFontHighlightSmall", 7, 0, CONTENT_WIDTH - 29)
-    row.state = label(row, "GameFontDisableSmall", 7, -12, CONTENT_WIDTH - 29)
-    row.name:SetFont(FONT_PATH, 11, "")
-    row.name:SetWordWrap(false); row.name:SetHeight(11)
-    row.state:SetWordWrap(false); row.state:SetHeight(11)
-    local chevron = label(row, "GameFontDisableSmall", CONTENT_WIDTH - 14, -5, 10)
-    chevron:SetText("›")
+    row.icon = rowIcon(row, "quests", 22, 6)
+    row.name = listLabel(row, 34, -1, CONTENT_WIDTH - 55)
+    row.state = listLabel(row, 34, -17, CONTENT_WIDTH - 55, true)
+    row.state:SetTextColor(.85, .79, .69)
+    local chevron = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 16, -6, 12)
+    chevron:SetFont(FONT_PATH, 17, ""); chevron:SetText("›")
     row:SetScript("OnEnter", function(self)
         local q = self.quest
         if not q then return end
@@ -336,7 +389,8 @@ local function questRow(parent, y)
             if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
         else
             UI.HideTooltip()
-            UI.QuestDetails(self.quest)
+            local source = viewLabel[KH.settings.view]
+            UI.QuestDetails(self.quest, function() UI.questCard:Hide() end, source and L(source))
         end
     end)
     return row
@@ -348,11 +402,12 @@ local function renderQuestRow(row, q, showZone, showProgress)
     if not q then return end
     local level = q.level and q.level > 0 and q.level or "?"
     local statusText, status = questStatus(q, showProgress)
-    row.name:SetText("|cff" .. KH.Core.colors[status] .. "[" .. level .. "] " .. q.name .. "|r")
+    Skin.SetIcon(row.icon, status == "excluded" and "blocked" or status)
+    row.name:SetText("|cffffd17d[" .. level .. "]|r |cff" .. KH.Core.colors[status] .. q.name .. "|r")
     local group = q.group == "optional" and L("quest.breadcrumb_suffix") or q.group == "repeatable" and L("quest.repeatable_suffix") or ""
     local reason = status == "blocked" and (KH.Locale.Reason(q.reason) or statusText) or statusText
     local zone = showZone and KH.Adapter.QuestZone(q)
-    row.state:SetText("#" .. q.id .. " · " .. reason .. group .. (zone and " · " .. zone or ""))
+    row.state:SetText(reason .. group .. (zone and " · " .. zone or "") .. " · #" .. q.id)
 end
 
 local function remainingQuests(summary)
@@ -375,12 +430,12 @@ end
 
 function UI.CreateQuestList()
     local f = UI.questPanel
-    UI.questOrder = label(f, "GameFontNormal", INSET, -123, 204)
-    UI.questOrder:SetText(L("quest.sort_level"))
+    UI.questOrder = label(f, "GameFontNormal", INSET, -123, 232)
+    UI.questOrder:SetText(L("quest.character_scope"))
     UI.questFilter, UI.questPage = "all", 1
     UI.questTabs = {}
     for i, spec in ipairs(questFilters) do
-        local b = button(f, L(spec[2]), INSET + (i - 1) * 198, -151, 190, function()
+        local b = button(f, L(spec[2]), INSET + (i - 1) * 130, -151, 126, function()
             UI.questFilter, UI.questPage = spec[1], 1
             UI.RenderQuestList()
         end, "tab")
@@ -390,16 +445,14 @@ function UI.CreateQuestList()
         UI.questQuery, UI.questPage = text, 1; UI.RenderQuestList()
     end)
     UI.questRows = {}
-    for i = 1, ROWS do UI.questRows[i] = questRow(f, -218 - (i - 1) * 24) end
+    for i = 1, GLOBAL_QUEST_ROWS do UI.questRows[i] = questRow(f, -GLOBAL_QUEST_TOP - (i - 1) * QUEST_ROW_STEP) end
     UI.questEmpty = label(f, "GameFontHighlight", INSET + 6, -230, CONTENT_WIDTH - 12)
-    UI.questPrev = button(f, "<", 64, -465, 32, function()
+    UI.questPrev, UI.questNext, UI.questPages = mainPager(f, PAGER_TOP, function()
         UI.questPage = UI.questPage - 1; UI.RenderQuestList()
-    end)
-    UI.questNext = button(f, ">", 364, -465, 32, function()
+    end, function()
         UI.questPage = UI.questPage + 1; UI.RenderQuestList()
     end)
-    UI.questPages = label(f, "GameFontHighlightSmall", 105, -472, 250)
-    UI.questFoot = label(f, "GameFontDisableSmall", 64, -496, 332)
+    UI.questFoot = label(f, "GameFontDisableSmall", 64, -FOOT_TOP, 332)
     UI.questFoot:SetText(L("quest.availability_source"))
 end
 
@@ -411,16 +464,18 @@ function UI.RenderQuestList()
     end
     local rows, query = {}, string.lower(UI.questQuery or "")
     for _, q in ipairs(UI.questList) do
-        if (UI.questFilter == "all" or q.status == "available")
+        if (UI.questFilter == "all" or q.status == UI.questFilter)
             and (query == "" or string.find(string.lower(q.name), query, 1, true)
-                or string.find(tostring(q.id), query, 1, true)) then
+                or string.find(tostring(q.id), query, 1, true)
+                or string.find(string.lower(KH.Adapter.QuestZone(q) or ""), query, 1, true)) then
             table.insert(rows, q)
         end
     end
-    local pages = math.max(1, math.ceil(#rows / ROWS))
+    local pages = math.max(1, math.ceil(#rows / GLOBAL_QUEST_ROWS))
     UI.questPage = math.max(1, math.min(UI.questPage, pages))
-    local offset = (UI.questPage - 1) * ROWS
-    UI.questPages:SetText(string.format(L("pagination.range"), #rows > 0 and offset + 1 or 0, math.min(offset + ROWS, #rows), #rows))
+    local offset = (UI.questPage - 1) * GLOBAL_QUEST_ROWS
+    UI.questPages:SetText(string.format(L("pagination.range"), #rows > 0 and offset + 1 or 0,
+        math.min(offset + GLOBAL_QUEST_ROWS, #rows), #rows))
     UI.questPrev:SetEnabled(UI.questPage > 1); UI.questNext:SetEnabled(UI.questPage < pages)
     for i, b in ipairs(UI.questTabs) do
         local selected = questFilters[i][1] == UI.questFilter
@@ -432,6 +487,7 @@ function UI.RenderQuestList()
         or not summary and (UI.overallLoading and L("loading.first_quests") or L("loading.waiting_sentence"))
         or query ~= "" and L("search.no_matches")
         or UI.questFilter == "available" and L("quest.none_available")
+        or UI.questFilter == "ready" and L("quest.none_ready")
         or (summary and summary.unknown > 0) and L("quest.none_confirmed")
         or L("quest.none_remaining"))
 end
@@ -440,12 +496,12 @@ function UI.Create()
     if UI.frame then return UI.frame end
     UI.loading, UI.zoneReady = true, false
     UI.loadingMessage = L("loading.questie")
-    local f = Skin.Frame("KronikaHordyFrame", UIParent)
+    local f = Skin.Frame("KronikaHordyFrame", UIParent, 70 + HEADER_EXTRA)
     UI.frame = f
-    f:SetSize(WIDTH, 324); f:SetFrameStrata("MEDIUM"); f:SetClampedToScreen(true)
+    f:SetSize(WIDTH, COMPACT_HEIGHT); f:SetFrameStrata("MEDIUM"); f:SetClampedToScreen(true)
     f:SetMovable(true); f:EnableMouse(true)
     f.TitleText:SetText(KH.displayName)
-    UI.character = label(f, "GameFontDisableSmall", INSET, -52, HEADER_REPORT_X - INSET - 6)
+    UI.character = label(f, "GameFontDisableSmall", INSET, -50, CONTENT_WIDTH)
     UI.character:SetWordWrap(false); UI.character:SetHeight(14)
     UI.character:SetText(playerName())
     f:SetScale(KH.settings.scale)
@@ -464,14 +520,25 @@ function UI.Create()
         local point, _, relativePoint, x, y = f:GetPoint()
         KH.settings.position = {point = point, relativePoint = relativePoint, x = x, y = y}
     end)
-    UI.bugReport = button(f, L("report.quest_title"), HEADER_REPORT_X, HEADER_ACTION_Y, 82,
+    UI.currentZone = button(f, L("zone.current"), INSET, HEADER_ACTION_Y, HEADER_ZONE_WIDTH,
+        UI.OpenCurrentZone, "standard", 12)
+    UI.currentZone:SetHeight(HEADER_ACTION_HEIGHT)
+    buttonIcon(UI.currentZone, "pin")
+    UI.currentZone:SetScript("OnEnter", function(self)
+        tip(self, L("zone.current"), {UI.currentZoneName or L("zone.open_current")})
+    end)
+    UI.currentZone:SetScript("OnLeave", UI.HideTooltip)
+    UI.bugReport = button(f, "", HEADER_REPORT_X, HEADER_ACTION_Y, 23,
         function() UI.OpenBugReport() end, "quiet")
+    rowIcon(UI.bugReport, "report", 17, 3)
     UI.bugReport:SetHeight(HEADER_ACTION_HEIGHT)
-    local language = button(f, KH.Locale.Current():sub(1, 2):upper(), WIDTH - 83, HEADER_ACTION_Y, 42,
+    UI.bugReport:SetScript("OnEnter", function(self) tip(self, L("report.quest_title"), {}) end)
+    UI.bugReport:SetScript("OnLeave", UI.HideTooltip)
+    UI.language = button(f, KH.Locale.Current():sub(1, 2):upper(), WIDTH - 83, HEADER_ACTION_Y, 42,
         function() UI.OpenLanguage() end, "quiet")
-    language:SetHeight(HEADER_ACTION_HEIGHT)
-    language:SetScript("OnEnter", function(self) tip(self, L("locale.title"), {L("locale.hint")}) end)
-    language:SetScript("OnLeave", UI.HideTooltip)
+    UI.language:SetHeight(HEADER_ACTION_HEIGHT)
+    UI.language:SetScript("OnEnter", function(self) tip(self, L("locale.title"), {L("locale.hint")}) end)
+    UI.language:SetScript("OnLeave", UI.HideTooltip)
     UI.modeButton = button(f, L(KronikaAzerothPreferences.ultraCompletionist and "mode.active_button" or "mode.button"),
         WIDTH - 141, HEADER_ACTION_Y, 54, function() UI.OpenCompletionMode() end, "quiet")
     UI.modeButton:SetHeight(HEADER_ACTION_HEIGHT)
@@ -479,15 +546,19 @@ function UI.Create()
     UI.modeButton:SetScript("OnLeave", UI.HideTooltip)
     f:SetScript("OnHide", function() if UI.completionMode then UI.completionMode:Hide() end end)
 
+    local body = CreateFrame("Frame", nil, f)
+    body:SetPoint("TOPLEFT", 0, -HEADER_EXTRA); body:SetPoint("BOTTOMRIGHT", 0, 0)
     UI.viewTabs = {}
     for i, spec in ipairs(views) do
-        local b = button(f, L(spec[2]), INSET + (i - 1) * 132, -80, 124,
+        local b = button(body, L(spec[2]), INSET + (i - 1) * 97, -80, 93,
             function() UI.ShowView(spec[1]) end, "tab", 13)
+        buttonIcon(b, spec[1])
         selectionMarker(b); UI.viewTabs[i] = b
     end
-    UI.zonePanel = CreateFrame("Frame", nil, f); UI.zonePanel:SetAllPoints()
-    UI.overallPanel = CreateFrame("Frame", nil, f); UI.overallPanel:SetAllPoints()
-    UI.questPanel = CreateFrame("Frame", nil, f); UI.questPanel:SetAllPoints()
+    UI.zonePanel = CreateFrame("Frame", nil, body); UI.zonePanel:SetAllPoints()
+    UI.overallPanel = CreateFrame("Frame", nil, body); UI.overallPanel:SetAllPoints()
+    UI.questPanel = CreateFrame("Frame", nil, body); UI.questPanel:SetAllPoints()
+    UI.bookPanel = CreateFrame("Frame", nil, body); UI.bookPanel:SetAllPoints()
     local z, o = UI.zonePanel, UI.overallPanel
     UI.zoneHeading = label(z, "GameFontNormal", INSET, -121, 68)
     UI.zoneHeading:SetText(L("zone.label"))
@@ -512,8 +583,8 @@ function UI.Create()
     end)
     UI.bar:SetScript("OnLeave", UI.HideTooltip)
     UI.zoneStats = counters(z, -174)
-    UI.extras = label(z, "GameFontDisableSmall", INSET, -212, CONTENT_WIDTH - 80)
-    UI.completion = button(z, L("completion.button"), INSET + CONTENT_WIDTH - 74, -206, 74,
+    UI.extras = label(z, "GameFontDisableSmall", INSET, -212, CONTENT_WIDTH - 105)
+    UI.completion = button(z, L("completion.button"), INSET + CONTENT_WIDTH - 99, -206, 99,
         function() UI.OpenCompletion() end, "primary")
     UI.overallHeading = label(o, "GameFontNormal", INSET, -121, COLUMN_WIDTH)
     UI.overallHeading:SetText(L("overview.heading"))
@@ -540,19 +611,20 @@ function UI.Create()
     UI.overallExtras = label(o, "GameFontDisableSmall", INSET, -212, CONTENT_WIDTH)
     UI.CreateOverviewList()
     UI.CreateQuestList()
+    UI.CreateBookList()
     UI.RenderOverall()
-    UI.expand = button(z, L("quest.show_list"), INSET, -246, 90, function()
+    UI.expand = button(z, L("quest.show_list"), INSET, -246, 70, function()
         KH.settings.expanded = not KH.settings.expanded; UI.Layout(); UI.Render()
     end)
-    UI.lock = button(f, L("panel.pin"), INSET + 95, -246, 72, function()
+    UI.lock = button(body, L("panel.pin"), INSET + 95, -246, 72, function()
         KH.settings.locked = not KH.settings.locked; UI.Layout()
     end)
-    UI.refresh = button(f, L("panel.refresh"), INSET + 172, -246, 72, function() KH.Refresh(true) end)
-    UI.guide = button(z, L("guide.button"), INSET + 249, -246, 80, function() UI.OpenGuide() end)
+    UI.refresh = button(body, L("panel.refresh"), INSET + 172, -246, 72, function() KH.Refresh(true) end)
+    UI.guide = button(z, L("guide.button"), INSET + 225, -246, 104, function() UI.OpenGuide() end)
     UI.report = button(z, L("report.button"), INSET + 334, -246, 54, function() UI.Report() end)
 
     UI.details = CreateFrame("Frame", nil, z)
-    UI.details:SetPoint("TOPLEFT", 0, -288); UI.details:SetPoint("BOTTOMRIGHT", 0, 0)
+    UI.details:SetPoint("TOPLEFT", 0, -ZONE_DETAILS_TOP); UI.details:SetPoint("BOTTOMRIGHT", 0, 0)
     Skin.Divider(UI.details, INSET, 7, CONTENT_WIDTH)
     UI.listHeading = label(UI.details, "GameFontNormal", INSET, -1, CONTENT_WIDTH)
     UI.listHeading:SetWordWrap(false); UI.listHeading:SetHeight(14)
@@ -560,24 +632,27 @@ function UI.Create()
     for i, spec in ipairs(filters) do
         UI.tabs[i] = button(UI.details, L(spec[2]), INSET + (i - 1) * 78, -22, 76, function()
             UI.filter = spec[1]; UI.page = 1; UI.Render()
-        end, "tab")
+        end, "tab", 11)
         selectionMarker(UI.tabs[i])
     end
     UI.search = edit(UI.details, INSET + 6, -52, CONTENT_WIDTH - 12, L("zone.search_quest"), function(text)
         UI.searchText = text; UI.page = 1; UI.Render()
     end)
     UI.rows = {}
-    for i = 1, ROWS do UI.rows[i] = questRow(UI.details, -84 - (i - 1) * 24) end
+    for i = 1, ZONE_QUEST_ROWS do UI.rows[i] = questRow(UI.details, -ZONE_QUEST_TOP - (i - 1) * QUEST_ROW_STEP) end
     UI.empty = label(UI.details, "GameFontHighlight", INSET + 6, -123, CONTENT_WIDTH - 12)
-    UI.prev = button(UI.details, "<", 64, -330, 32, function() UI.page = math.max(1, (UI.page or 1) - 1); UI.Render() end)
-    UI.pages = label(UI.details, "GameFontHighlightSmall", 105, -337, 250)
-    UI.next = button(UI.details, ">", 364, -330, 32, function() UI.page = (UI.page or 1) + 1; UI.Render() end)
-    UI.foot = label(UI.details, "GameFontDisableSmall", 64, -360, 332)
+    UI.prev, UI.next, UI.pages = mainPager(UI.details, PAGER_TOP - ZONE_DETAILS_TOP, function()
+        UI.page = math.max(1, (UI.page or 1) - 1); UI.Render()
+    end, function()
+        UI.page = (UI.page or 1) + 1; UI.Render()
+    end)
+    UI.foot = label(UI.details, "GameFontDisableSmall", 64, ZONE_DETAILS_TOP - FOOT_TOP, 332)
     UI.foot:SetWordWrap(false); UI.foot:SetHeight(14)
     UI.foot:SetText(L("progress.sources"))
     UI.filter, UI.page = "remaining", 1
     UI.Layout()
     UI.Render()
+    UI.RenderBookList()
     if KH.settings.visible then f:Show() else f:Hide() end
     return f
 end
@@ -587,17 +662,22 @@ function UI.Layout()
     local expanded = KH.settings.expanded and not UI.loading
     local view = KH.settings.view
     local zone, overall, quests = view == "zone", view == "overall", view == "quests"
-    UI.frame:SetHeight(overall and 758 or quests and 540 or expanded and 686 or 324)
+    local books = view == "books"
+    UI.frame:SetHeight(KH.settings.expanded and FULL_HEIGHT or COMPACT_HEIGHT)
     UI.zonePanel:SetShown(zone); UI.overallPanel:SetShown(overall); UI.questPanel:SetShown(quests)
+    UI.bookPanel:SetShown(books)
+    UI.lock:SetShown(not books); UI.refresh:SetShown(not books)
     UI.details:SetShown(expanded and zone)
     for i, b in ipairs(UI.viewTabs) do
         local selected = views[i][1] == view
         b:SetEnabled(not selected); b.selected:SetShown(selected)
+        Skin.SetIcon(b.icon, views[i][1], selected)
     end
     UI.lock:ClearAllPoints(); UI.refresh:ClearAllPoints()
-    UI.lock:SetPoint("TOPLEFT", INSET + (quests and 239 or overall and 0 or 95), quests and -116 or -246)
-    UI.refresh:SetPoint("TOPLEFT", INSET + (quests and 316 or overall and 77 or 172), quests and -116 or -246)
+    UI.lock:SetPoint("TOPLEFT", INSET + (quests and 239 or overall and 0 or 72), quests and -116 or -246)
+    UI.refresh:SetPoint("TOPLEFT", INSET + (quests and 316 or overall and 77 or 149), quests and -116 or -246)
     UI.guide:SetEnabled(UI.summary ~= nil)
+    UI.guide:SetText(L(UI.summary and KH.Adapter.IsDungeon(UI.summary.zoneID) and "guide.dungeon_button" or "guide.zone_story_button"))
     UI.completion:SetEnabled(UI.summary ~= nil)
     UI.expand:SetText(expanded and L("quest.collapse_list") or L("quest.show_list"))
     UI.lock:SetText(KH.settings.locked and L("panel.unpin") or L("panel.pin"))
@@ -658,11 +738,15 @@ function UI.Update(summary)
     UI.summary, UI.zoneError = summary, nil
     UI.Layout(); UI.Render(); UI.RenderOverall()
     UI.RefreshDungeonRun(summary)
+    UI.RenderBookList()
 end
 
 function UI.Render()
     if not UI.frame then return end
     UI.character:SetText(playerName())
+    local current = KH.Adapter.CurrentZone()
+    UI.currentZoneName = current and KH.Adapter.ZoneName(current) or GetRealZoneText and GetRealZoneText()
+    UI.currentZone:SetText(UI.currentZoneName and UI.currentZoneName ~= "" and UI.currentZoneName or L("zone.current"))
     local s = UI.summary
     UI.zone:SetEnabled(UI.zoneReady and not UI.loading)
     UI.expand:SetEnabled(not UI.loading)
@@ -686,15 +770,17 @@ function UI.Render()
         UI.extras:SetText(UI.zoneError or L("loading.waiting_zone"))
     end
     local rows = s and KH.Core.Filter(s, UI.filter, UI.searchText) or {}
-    local pages = math.max(1, math.ceil(#rows / ROWS))
+    local pages = math.max(1, math.ceil(#rows / ZONE_QUEST_ROWS))
     UI.page = math.max(1, math.min(UI.page or 1, pages))
-    UI.pages:SetText(string.format(L("pagination.range"), #rows > 0 and (UI.page - 1) * ROWS + 1 or 0, math.min(UI.page * ROWS, #rows), #rows))
+    local offset = (UI.page - 1) * ZONE_QUEST_ROWS
+    UI.pages:SetText(string.format(L("pagination.range"), #rows > 0 and offset + 1 or 0,
+        math.min(offset + ZONE_QUEST_ROWS, #rows), #rows))
     UI.prev:SetEnabled(UI.page > 1); UI.next:SetEnabled(UI.page < pages)
     for i, b in ipairs(UI.tabs) do
         b:SetEnabled(filters[i][1] ~= UI.filter)
         b.selected:SetShown(filters[i][1] == UI.filter)
     end
-    for i, row in ipairs(UI.rows) do renderQuestRow(row, rows[(UI.page - 1) * ROWS + i], false, UI.filter == "done") end
+    for i, row in ipairs(UI.rows) do renderQuestRow(row, rows[offset + i], false, UI.filter == "done") end
     UI.empty:SetShown(#rows == 0)
     UI.empty:SetText(not s and (UI.loading and L("loading.data") or UI.zoneError or L("loading.waiting_sentence")) or UI.searchText and UI.searchText ~= "" and L("search.no_matches") or L("quest.empty_category"))
 end
@@ -874,6 +960,8 @@ end
 local function showCard(title, subtitle, sections, previous, page, quest)
     local f = UI.questCard or createQuestCard()
     UI.questCard = f
+    f:SetFrameStrata("DIALOG")
+    f.refreshLibrary = nil
     if UI.textWindow then UI.textWindow:Hide() end
     f:SetScale(math.min(KH.settings.scale, (UIParent:GetWidth() - 24) / CARD_WIDTH,
         (UIParent:GetHeight() - 24) / CARD_HEIGHT))
@@ -933,14 +1021,16 @@ local function showCard(title, subtitle, sections, previous, page, quest)
         block.title:ClearAllPoints()
         block.title:SetPoint("TOPLEFT", CARD_PAGE_MARGIN, -y)
         block.title:SetText(section.title)
-        block.title:Show()
+        block.title:SetShown(section.title ~= nil)
         block.body:ClearAllPoints()
         block.body:SetPoint("TOPLEFT", CARD_PAGE_MARGIN, -y - 21)
         block.body:SetText(section.body or "")
         block.body:SetShown(section.body ~= nil)
-        y = y + 21
+        y = y + (section.title and 21 or 0)
         if section.body then y = y + math.max(18, math.ceil(block.body:GetStringHeight())) + 3 end
-        copy[#copy + 1] = "\n" .. section.title .. (section.body and "\n" .. section.body or "")
+        if section.title or section.body then
+            copy[#copy + 1] = "\n" .. (section.title or "") .. (section.body and "\n" .. section.body or "")
+        end
         for _, action in ipairs(section.actions or {}) do
             actionIndex = actionIndex + 1
             local control = f.actions[actionIndex]
@@ -957,11 +1047,14 @@ local function showCard(title, subtitle, sections, previous, page, quest)
                 control.marker:SetPoint("RIGHT", -9, 0)
                 control.marker:SetJustifyH("RIGHT")
                 control.marker:SetFont(FONT_PATH, 13, "")
+                control.mapIcon = rowIcon(control, "pin", 15, CARD_TEXT_WIDTH - 81)
                 f.actions[actionIndex] = control
             end
             control:ClearAllPoints()
             control:SetPoint("TOPLEFT", CARD_PAGE_MARGIN, -y)
             control:SetText(action.label)
+            control.caption:SetWidth(CARD_TEXT_WIDTH - (action.map and 99 or 82))
+            control.mapIcon:SetShown(action.map == true)
             control.marker:SetText(action.map and L("map.short_button") or "›")
             control.action = action.run
             control:Show()
@@ -1078,13 +1171,14 @@ local function questAction(q, previous, title, status, height, hideZone)
     }
 end
 
-local function waypointActions(points, text)
+local function waypointActions(points, text, closeOnSuccess)
     if #points == 0 then return nil end
     return {{label = text or L("map.waypoint"), map = true, run = function()
         local placed, reason = KH.Compendium.OpenMap(points)
         local feedback = UI.questCard.feedback
         feedback:SetText(reason == "combat" and L("map.combat") or L("map.failed"))
         feedback:SetShown(not placed)
+        if placed and closeOnSuccess then UI.questCard:Hide() end
     end}}
 end
 
@@ -1099,10 +1193,16 @@ local function storyTitle(story)
     return translated and translated.title or story.title .. " · Polski"
 end
 
-function UI.QuestDetails(q, previous)
+function UI.QuestDetails(q, previous, context)
     local adapter = KH.Adapter
     local status = questStatus(q)
-    local meta = {adapter.QuestZone(q) or "WoW: Forever", "#" .. q.id, status}
+    local zone = adapter.QuestZone(q) or "WoW: Forever"
+    if context then zone = context .. " › " .. zone end
+    local level = q.level and q.level > 0 and q.level or "?"
+    local meta = {zone}
+    if q.level ~= nil then meta[#meta + 1] = "[" .. level .. "]" end
+    meta[#meta + 1] = status
+    meta[#meta + 1] = "#" .. q.id
     if q.requiredLevel and q.requiredLevel > 0 then meta[#meta + 1] = L("quest.min_level") .. q.requiredLevel end
     local detail = adapter.Details(q)
     local lore = KH.QuestLore[q.id]
@@ -1113,7 +1213,7 @@ function UI.QuestDetails(q, previous)
     local chapter = polish and KH.QuestStories.contextByQuest[q.id]
     local goal = entry and entry.tip or translation and translation.summary
     local sections = {}
-    local back = function() UI.QuestDetails(adapter.CardQuest(q.id) or q, previous) end
+    local back = function() UI.QuestDetails(adapter.CardQuest(q.id) or q, previous, context) end
     if q.firstTurnIn and q.group == "main" then
         local body = q.progressStatus == "done" and L("mode.done_once") or L("mode.first_pending")
         local actions
@@ -1137,13 +1237,16 @@ function UI.QuestDetails(q, previous)
             addSection(sections, relation.title, nil, actions)
         end
     end
-    if entry then
-        addSection(sections, L("quest.context"), entry.description)
-    elseif chapter then
-        addSection(sections, L("quest.story_context"), chapter.text)
-    elseif note then
-        addSection(sections, L("quest.context"), note)
+    local function addQuestContext()
+        if entry then
+            addSection(sections, L("quest.context"), entry.description)
+        elseif chapter then
+            addSection(sections, L("quest.story_context"), chapter.text)
+        elseif note then
+            addSection(sections, L("quest.context"), note)
+        end
     end
+    if q.status ~= "ready" then addQuestContext() end
     local start = table.concat(detail.start, "\n")
     local finish = table.concat(detail.finish, "\n")
     local sameEndpoint = start ~= "" and start == finish
@@ -1174,7 +1277,7 @@ function UI.QuestDetails(q, previous)
         table.insert(actions, 1, trail[1])
     end
     addSection(sections, stepsTitle, #steps > 0 and steps or L("quest.no_objective"), actions)
-    if q.status ~= "ready" then turnIn() end
+    if q.status == "ready" then addQuestContext() else turnIn() end
     if not sameEndpoint then
         addLocation(sections, L("quest.start"), start ~= "" and start or L("quest.no_start"),
             detail.waypoints.start)
@@ -1513,6 +1616,175 @@ function UI.OpenGuide(summary, previous)
         addSection(sections, L("guide.category_quests"), #actions == 0 and L("guide.no_quests") or nil, actions)
     end
     showCard(summary.zoneName, L("guide.zone_subtitle") .. (fallback and " · Polski" or ""), sections, previous)
+end
+
+local function bookLocation(spot)
+    return string.format("%s · %.1f, %.1f", KH.Books.ZoneName(spot.map), spot.x, spot.y)
+end
+
+function UI.OpenBook(book, previous)
+    if not previous then previous = function() UI.questCard:Hide() end end
+    local books, sections = KH.Books, {}
+    local name = books.Name(book)
+    for _, spot in ipairs(book.spots) do
+        local location = bookLocation(spot)
+        local object = spot.object and L("books.object", spot.object)
+        local body = {}
+        if spot.place then body[#body + 1] = spot.place end
+        if object then body[#body + 1] = object end
+        if spot.uncertain then body[#body + 1] = L("books.uncertain_location") end
+        local actions = waypointActions({
+            {map = spot.map, x = spot.x, y = spot.y, title = name},
+        }, location, true)
+        addSection(sections, L("books.find"), body, actions)
+    end
+    local tipKey = "books.tip." .. book.item
+    local hint = L(tipKey)
+    if hint ~= tipKey then addSection(sections, L("books.hint"), hint) end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local recipient = books.Recipient(book, faction)
+    if recipient then
+        local label = recipient.title .. " · " .. bookLocation(recipient)
+        addSection(sections, L("quest.finish"), recipient.place, waypointActions({recipient}, label, true))
+    end
+    showCard(name, L("books.status." .. books.Status(book)), sections, previous)
+    UI.questCard:SetFrameStrata("FULLSCREEN_DIALOG")
+    UI.questCard.refreshLibrary = function() UI.OpenBook(book, previous) end
+end
+
+function UI.CreateBookList()
+    local panel = UI.bookPanel
+    UI.bookFilter, UI.bookPage = "all", 1
+    UI.bookHeading = label(panel, "GameFontNormal", INSET, -122, CONTENT_WIDTH)
+    UI.bookHeading:SetText(L("books.title"))
+    UI.bookBar = CreateFrame("StatusBar", nil, panel)
+    UI.bookBar:SetSize(CONTENT_WIDTH, 18)
+    UI.bookBar:SetPoint("TOPLEFT", INSET, -148)
+    Skin.Bar(UI.bookBar)
+    UI.bookBar:SetMinMaxValues(0, 1)
+    UI.bookProgress = UI.bookBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    polishFont(UI.bookProgress)
+    UI.bookProgress:SetPoint("CENTER")
+
+    local heading = label(panel, "GameFontHighlightSmall", INSET, -181, 108)
+    heading:SetText(L("books.pins_heading"))
+    UI.bookMapTabs = {}
+    for i, spec in ipairs(bookMapModes) do
+        local b = button(panel, L(spec[2]), INSET + 109 + (i - 1) * 92, -174, 89, function()
+            KH.settings.bookMapMode = spec[1] or nil
+            KH.Books.RefreshMap()
+            UI.RenderBookList()
+        end, "tab", 12)
+        selectionMarker(b)
+        UI.bookMapTabs[i] = b
+    end
+
+    Skin.Divider(panel, INSET, -208, CONTENT_WIDTH)
+    UI.bookTabs = {}
+    for i, spec in ipairs(bookFilters) do
+        local b = button(panel, L(spec[2]), INSET + (i - 1) * 130, -214, 125, function()
+            UI.bookFilter, UI.bookPage = spec[1], 1
+            UI.RenderBookList()
+        end, "tab", 13)
+        selectionMarker(b)
+        UI.bookTabs[i] = b
+    end
+
+    local searchHint = L("books.search")
+    UI.bookSearch = edit(panel, INSET + 6, -244, CONTENT_WIDTH - 12, searchHint, function()
+        UI.bookPage = 1
+        UI.RenderBookList()
+    end)
+    UI.bookSearchHint = label(UI.bookSearch, "GameFontDisableSmall", 8, -4, CONTENT_WIDTH - 28)
+    UI.bookSearchHint:SetWordWrap(false)
+    UI.bookSearchHint:SetText(searchHint)
+
+    UI.bookRows = {}
+    for i = 1, BOOK_ROWS do
+        local row = CreateFrame("Button", nil, panel)
+        row:SetSize(CONTENT_WIDTH, 33)
+        row:SetPoint("TOPLEFT", INSET, -271 - (i - 1) * 33)
+        Skin.ListRow(row)
+        row.icon = rowIcon(row, "books", 18, 6)
+        row.name = listLabel(row, 29, -1, CONTENT_WIDTH - 51)
+        row.status = listLabel(row, 29, -17, CONTENT_WIDTH - 51, true)
+        local chevron = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 16, -5, 12)
+        chevron:SetFont(FONT_PATH, 17, ""); chevron:SetText("›")
+        row:SetScript("OnEnter", function(self)
+            local entry = self.entry
+            if entry then tip(self, entry.name, {entry.zone, L("books.status." .. entry.status)}) end
+        end)
+        row:SetScript("OnLeave", UI.HideTooltip)
+        row:SetScript("OnClick", function(self)
+            if not self.entry then return end
+            UI.bookSearch:ClearFocus()
+            UI.HideTooltip()
+            UI.OpenBook(self.entry.book, function() UI.questCard:Hide() end)
+        end)
+        UI.bookRows[i] = row
+    end
+
+    UI.bookEmpty = label(panel, "GameFontHighlight", INSET, -281, CONTENT_WIDTH)
+    UI.bookPrev, UI.bookNext, UI.bookPages = mainPager(panel, PAGER_TOP, function()
+        UI.bookPage = UI.bookPage - 1
+        UI.RenderBookList()
+    end, function()
+        UI.bookPage = UI.bookPage + 1
+        UI.RenderBookList()
+    end)
+end
+
+function UI.RenderBookList()
+    if not UI.bookRows or KH.settings.view ~= "books" then return end
+    local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    if map and not KH.LibraryData.zones[map] and C_Map.GetMapInfo then
+        local info = C_Map.GetMapInfo(map)
+        map = info and info.parentMapID or map
+    end
+    local query = UI.bookSearch:GetText() or ""
+    local rows, delivered, held, total = KH.Books.List(UI.bookFilter, map, query)
+    UI.bookSearchHint:SetShown(query == "")
+    UI.bookProgress:SetText(L("books.progress", delivered, total, held))
+    UI.bookBar:SetValue(total > 0 and delivered / total or 0)
+    Skin.Progress(UI.bookBar, total > 0 and delivered == total)
+    for i, b in ipairs(UI.bookMapTabs) do
+        local selected = bookMapModes[i][1] == (KH.settings.bookMapMode or false)
+        b:SetEnabled(not selected); b.selected:SetShown(selected)
+    end
+    for i, b in ipairs(UI.bookTabs) do
+        local selected = bookFilters[i][1] == UI.bookFilter
+        b:SetEnabled(not selected); b.selected:SetShown(selected)
+    end
+    local pages = math.max(1, math.ceil(#rows / BOOK_ROWS))
+    UI.bookPage = math.max(1, math.min(UI.bookPage, pages))
+    local offset = (UI.bookPage - 1) * BOOK_ROWS
+    UI.bookPrev:SetEnabled(UI.bookPage > 1)
+    UI.bookNext:SetEnabled(UI.bookPage < pages)
+    UI.bookPages:SetText(L("pagination.range", #rows > 0 and offset + 1 or 0, math.min(offset + BOOK_ROWS, #rows), #rows))
+    UI.bookEmpty:SetText(L(query:find("%S") and "search.no_matches" or "books.empty"))
+    UI.bookEmpty:SetShown(#rows == 0)
+    for i, row in ipairs(UI.bookRows) do
+        local entry = rows[offset + i]
+        row.entry = entry
+        row:SetShown(entry ~= nil)
+        if entry then
+            Skin.SetIcon(row.icon, entry.status == "delivered" and "done" or entry.status == "held" and "held" or "books")
+            row.name:SetText(entry.name)
+            row.status:SetText(entry.zone .. " · " .. L("books.status." .. entry.status))
+        end
+    end
+end
+
+function UI.OpenBooks()
+    KH.settings.visible = true
+    UI.frame:Show()
+    UI.ShowView("books")
+end
+
+function UI.RefreshLibrary()
+    UI.RenderBookList()
+    local card = UI.questCard
+    if card and card:IsShown() and card.refreshLibrary then card.refreshLibrary() end
 end
 
 function UI.OpenWorldLore()

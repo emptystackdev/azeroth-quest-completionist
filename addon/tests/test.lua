@@ -115,6 +115,7 @@ function methods:GetPoint() return unpack(self.point or {"CENTER",UIParent,"CENT
 function methods:ClearAllPoints() self.point=nil;self.points={};self.allPoints=false end
 function methods:SetTexture(path) self.texture=path end
 function methods:SetTexCoord(...) self.uv={...} end
+function methods:SetVertexColor(...) self.vertexColor={...} end
 function methods:SetTextColor(...) self.textColor={...} end
 function methods:SetJustifyH(value) self.justifyH=value end
 function methods:SetWordWrap(value) self.wordWrap=value end
@@ -617,6 +618,9 @@ assert(loadfile(ADDON_PATH.."QuestNotes.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."ZoneLore.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."QuestStories.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."Compendium.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."BookData.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."Books.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."BookMap.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."DungeonRunStages.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."DungeonGuide.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."QuestProgress.lua"))("KronikaHordy",KH)
@@ -626,11 +630,12 @@ test("slash commands register when obsolete quest event is rejected",function()
     eq(SLASH_KRONIKAHORDY1,"/aqc");eq(SLASH_KRONIKAHORDY2,"/kh");eq(SLASH_KRONIKAHORDY3,"/kronika")
     eq(type(SlashCmdList.KRONIKAHORDY),"function")
 end)
+local addonSlash = SlashCmdList.KRONIKAHORDY
 local events
 for _,w in ipairs(widgets)do if w.events and w.events.PLAYER_LOGIN then events=w end end
 local function event(name,...) events.scripts.OnEvent(events,name,...) end
 test("login creates skinned collapsed panel and renders real snapshot",function()
-    event("PLAYER_LOGIN");eq(KH.UI.frame.height,324)
+    event("PLAYER_LOGIN");eq(KH.UI.frame.height,352)
     assert(KH.UI.progress.text:find("2 / 3",1,true));eq(KH.UI.details.shown,false)
 end)
 
@@ -720,7 +725,7 @@ test("Polish tooltip is private and does not alter the global game tooltip",func
     KH.UI.bar.scripts.OnLeave();eq(KH.UI.tooltip.shown,false)
 end)
 test("expand, filters, pagination and search work together",function()
-    KH.UI.expand.scripts.OnClick();eq(KH.UI.frame.height,686);eq(KH.UI.details.shown,true)
+    KH.UI.expand.scripts.OnClick();eq(KH.UI.frame.height,786);eq(KH.UI.details.shown,true)
     KH.UI.tabs[3].scripts.OnClick();eq(KH.UI.filter,"done");assert(KH.UI.rows[1].quest.completed)
     KH.UI.search.text="not a quest";KH.UI.search.scripts.OnTextChanged(KH.UI.search,true);assert(KH.UI.empty.shown)
     KH.UI.search.text="";KH.UI.search.scripts.OnTextChanged(KH.UI.search,true)
@@ -960,7 +965,7 @@ test("cold login blocks zone selection until Questie loads and restores saved vi
     eq(ui.zone.text,"Ładowanie danych…");eq(ui.zone.enabled,false)
     eq(ui.progress.text,"Ładowanie danych…");eq(ui.overallProgress.text,"Ładowanie danych…")
     eq(ui.zoneStats.activeAll.text,"W toku: —");eq(ui.overallStats.activeAll.text,"W toku: —")
-    eq(ui.frame.height,324);eq(ui.details.shown,false)
+    eq(ui.frame.height,786);eq(ui.details.shown,false)
     eq(ui.expand.enabled,false);eq(ui.report.enabled,false)
     eq(instance.settings.expanded,true);eq(instance.settings.zoneID,14)
     ui.zone.scripts.OnClick();SlashCmdList.KRONIKAHORDY("strefa")
@@ -968,7 +973,7 @@ test("cold login blocks zone selection until Questie loads and restores saved vi
     send("QUEST_LOG_UPDATE");drain();eq(ui.zone.enabled,false)
     Questie.started=true;Questie.API.isReady=true;readyCallback()
     eq(ui.loading,false);eq(ui.zone.enabled,true);eq(ui.summary.zoneID,14)
-    eq(ui.frame.height,686);eq(ui.details.shown,true)
+    eq(ui.frame.height,786);eq(ui.details.shown,true)
     eq(ui.expand.enabled,true);eq(ui.report.enabled,true)
     local setLoading=ui.SetLoading
     ui.SetLoading=function()error("Ordinary refresh must not return to the startup state")end
@@ -1059,17 +1064,18 @@ local function bounds(w, root)
     return {x=x,y=y,w=width,h=height}
 end
 
-test("title and full character name align below the top edge",function()
+test("the addon title, character name and shortcuts have separate header lines",function()
     local ui=KH.UI
     eq(ui.frame.TitleText.justifyH,"LEFT");eq(ui.character.justifyH,"LEFT")
     local title,character=bounds(ui.frame.TitleText,ui.frame),bounds(ui.character,ui.frame)
     eq(title.x,character.x)
     assert(title.x+title.w<=bounds(ui.frame.CloseButton,ui.frame).x)
     assert(character.y>=title.y+title.h)
-    local report, mode = bounds(ui.bugReport, ui.frame), bounds(ui.modeButton, ui.frame)
-    assert(report.y >= title.y + title.h)
-    assert(character.x + character.w <= report.x)
-    assert(report.x + report.w <= mode.x)
+    local zone = bounds(ui.currentZone, ui.frame)
+    eq(character.x, zone.x)
+    assert(character.y + character.h < zone.y)
+    local tab = bounds(ui.viewTabs[1], ui.frame)
+    assert(zone.y + zone.h < tab.y)
 end)
 
 test("window background fills available space at compact and expanded sizes",function()
@@ -1089,7 +1095,7 @@ test("window background fills available space at compact and expanded sizes",fun
     end
 end)
 
-test("controls and ten two-line rows fit inside the frame",function()
+test("controls and eight readable quest rows fit inside the frame",function()
     local ui=KH.UI
     for _,expanded in ipairs({false,true}) do
         KH.settings.expanded=expanded;ui.Layout()
@@ -1103,6 +1109,13 @@ test("controls and ten two-line rows fit inside the frame",function()
             local r=bounds(control,ui.frame)
             assert(r.x>=24 and r.x+r.w<=ui.frame.width-24)
             assert(r.y>=80 and r.y+r.h<=ui.frame.height-18)
+        end
+        eq(#ui.rows, 8)
+        for _, row in ipairs(ui.rows) do
+            local icon, title, status = bounds(row.icon, row), bounds(row.name, row), bounds(row.state, row)
+            eq(row.icon.width, 22)
+            assert(icon.x + icon.w < title.x)
+            assert(title.y + title.h <= status.y and status.y + status.h < row.height)
         end
         for i=2,#ui.rows do
             local previous,current=bounds(ui.rows[i-1],ui.frame),bounds(ui.rows[i],ui.frame)
@@ -1204,14 +1217,42 @@ test("overview groups search and pagination keep world dungeons and other quests
     ui.overviewTabs[3].scripts.OnClick();eq(#ui.OverviewList(),1);eq(ui.overviewRows[1].summary.zoneID,-82)
 end)
 
-test("switching main tabs preserves the practical zone filters and compact preference",function()
+test("main tabs share their expanded height, pager position and list typography",function()
     local ui=KH.UI
     KH.settings.expanded=false;ui.filter="ready";ui.searchText="123";ui.page=2
+    ui.ShowView("zone");eq(ui.frame.height,352);eq(ui.details.shown,false)
     ui.ShowView("overall");eq(ui.zonePanel.shown,false);eq(ui.overallPanel.shown,true)
-    eq(ui.frame.height,758);eq(KH.settings.expanded,false);eq(ui.details.shown,false)
-    ui.ShowView("zone");eq(ui.zonePanel.shown,true);eq(ui.overallPanel.shown,false)
-    eq(ui.frame.height,324);eq(ui.filter,"ready");eq(ui.searchText,"123")
+    local height, pager = ui.frame.height, bounds(ui.overviewPrev, ui.frame)
+    eq(height,786);eq(KH.settings.expanded,true);eq(ui.details.shown,false)
+    local panels = {{"quests", ui.questPrev}, {"books", ui.bookPrev}, {"zone", ui.prev}}
+    for _, pair in ipairs(panels) do
+        ui.ShowView(pair[1]);eq(ui.frame.height,height)
+        local position = bounds(pair[2], ui.frame)
+        eq(position.y, pager.y);eq(position.x, pager.x)
+    end
+    local lists = {{ui.rows, "state", ui.prev}, {ui.overviewRows, "count", ui.overviewPrev},
+        {ui.questRows, "state", ui.questPrev}, {ui.bookRows, "status", ui.bookPrev}}
+    local fontPath, titleSize, titleFlags = ui.overviewRows[1].name:GetFont()
+    local _, detailSize, detailFlags = ui.overviewRows[1].count:GetFont()
+    eq(titleSize, 10);eq(detailSize, 11)
+    for _, list in ipairs(lists) do
+        local rows, detailKey, prev = unpack(list)
+        for _, row in ipairs(rows) do
+            local path, size, flags = row.name:GetFont()
+            eq(path, fontPath);eq(size, titleSize);eq(flags, titleFlags)
+            path, size, flags = row[detailKey]:GetFont()
+            eq(path, fontPath);eq(size, detailSize);eq(flags, detailFlags)
+            local title, detail = bounds(row.name, row), bounds(row[detailKey], row)
+            assert(title.y + title.h <= detail.y and detail.y + detail.h < row.height)
+        end
+        local last = bounds(rows[#rows], ui.frame)
+        assert(last.y + last.h < bounds(prev, ui.frame).y)
+    end
+    eq(ui.zonePanel.shown,true);eq(ui.overallPanel.shown,false)
+    eq(ui.filter,"ready");eq(ui.searchText,"123")
     eq(ui.viewTabs[1].selected.shown,true);eq(ui.viewTabs[2].selected.shown,false)
+    ui.expand.scripts.OnClick()
+    eq(ui.frame.height,352);eq(ui.details.shown,false)
 end)
 
 test("clicking overview opens exact zone with current details and avoids stale search",function()
@@ -1220,7 +1261,7 @@ test("clicking overview opens exact zone with current details and avoids stale s
     inCombat=false;ui.overviewRows[1].scripts.OnClick(ui.overviewRows[1]);drain()
     eq(KH.settings.view,"zone");eq(KH.settings.zoneID,14);eq(KH.settings.expanded,true)
     eq(ui.summary.zoneID,14);eq(ui.filter,"remaining");eq(ui.searchText,"");eq(ui.page,1)
-    eq(ui.details.shown,true);eq(ui.frame.height,686)
+    eq(ui.details.shown,true);eq(ui.frame.height,786)
 end)
 
 test("background refresh leaves overview rows visible and errors do not pretend to be zero progress",function()
@@ -1245,6 +1286,57 @@ test("overview saved view is per character and startup does not expose zone sele
     eq(b.settings.view,"zone");eq(a.settings.view,"overall")
 end)
 
+test("current zone shortcut switches from another panel and restores automatic tracking", function()
+    local ui = KH.UI
+    local savedZone = KH.settings.zoneID
+    local savedExpanded = KH.settings.expanded
+    ui.OpenOverviewZone({zoneID = 14})
+    ui.ShowView("books")
+    ui.currentZone.scripts.OnClick()
+    eq(KH.settings.view, "zone"); eq(KH.settings.zoneID, nil)
+    eq(ui.summary.zoneID, 17); eq(ui.currentZone.caption.text, "The Barrens")
+    eq(KH.settings.expanded, true)
+    KH.settings.zoneID, KH.settings.expanded = savedZone, savedExpanded
+    KH.Refresh()
+end)
+
+test("header shortcut, four tabs, and book controls fit without overlap", function()
+    local ui = KH.UI
+    local oldView = KH.settings.view
+    ui.ShowView("books")
+    local groups = {{ui.currentZone, ui.bugReport, ui.modeButton, ui.language}, ui.viewTabs,
+        ui.bookMapTabs, ui.bookTabs}
+    local shortcutY = bounds(ui.currentZone, ui.frame).y
+    for _, widget in ipairs(groups[1]) do eq(bounds(widget, ui.frame).y, shortcutY) end
+    for _, group in ipairs(groups) do
+        local right = 0
+        for _, widget in ipairs(group) do
+            local rect = bounds(widget, ui.frame)
+            assert(rect.x >= right)
+            right = rect.x + rect.w
+            assert(right <= ui.frame.width)
+        end
+    end
+    for _, row in ipairs(ui.bookRows) do
+        local rect = bounds(row, ui.frame)
+        assert(rect.y + rect.h < ui.frame.height)
+    end
+    local search, firstBook = bounds(ui.bookSearch, ui.frame), bounds(ui.bookRows[1], ui.frame)
+    assert(search.y + search.h < firstBook.y)
+    local cells = {}
+    local pin = ui.currentZone.icon
+    assert(pin.texture:find("Media\\Icons.tga", 1, true))
+    for i, tab in ipairs(ui.viewTabs) do
+        eq(tab.icon.texture, pin.texture)
+        eq(tab.icon.uv[3], 2 / 128)
+        assert(not cells[tab.icon.uv[1]])
+        cells[tab.icon.uv[1]] = true
+        assert(i == 4 and tab.icon.vertexColor[1] > .9 or i ~= 4 and tab.icon.vertexColor[1] < .8)
+    end
+    assert(pin.uv[3] > ui.viewTabs[1].icon.uv[3])
+    ui.ShowView(oldView)
+end)
+
 test("overview controls fit the frame without overlap",function()
     local ui=KH.UI;ui.ShowView("overall")
     local controls={ui.overviewSearch,ui.overviewPrev,ui.overviewNext,ui.overviewFoot,ui.overallBar,ui.lock,ui.refresh}
@@ -1258,6 +1350,12 @@ test("overview controls fit the frame without overlap",function()
     for i=2,#ui.overviewRows do
         local p,r=bounds(ui.overviewRows[i-1],ui.frame),bounds(ui.overviewRows[i],ui.frame)
         assert(r.y>=p.y+p.h)
+    end
+    for _, row in ipairs(ui.overviewRows) do
+        local bar, count = bounds(row.bar, row), bounds(row.count, row)
+        assert(bar.w > row.width * .65)
+        assert(count.x > bar.x + bar.w and count.x - bar.x - bar.w <= 10)
+        assert(count.y + count.h <= row.height)
     end
     ui.ShowView("zone")
 end)
@@ -1280,20 +1378,29 @@ test("global quest list sorts confirmed gaps by level and filters quests that ca
     ui.UpdateOverall(KH.Core.Summarize(entries))
     ui.viewTabs[3].scripts.OnClick()
     eq(ui.questPanel.shown,true);eq(ui.overallPanel.shown,false);eq(ui.zonePanel.shown,false)
-    eq(ui.viewTabs[3].selected.shown,true);eq(ui.questPages.text,"1–10 z 16")
+    eq(ui.viewTabs[3].selected.shown,true);eq(ui.questPages.text,"1–12 z 16")
     local function id(index) return ui.questRows[index].quest.id end
     eq(id(1),304);eq(id(2),303);eq(id(3),301);eq(id(4),302);eq(id(5),309)
     assert(ui.questRows[4].state.text:find("Durotar",1,true))
-    ui.questNext.scripts.OnClick();eq(ui.questPages.text,"11–16 z 16");eq(id(6),305)
+    ui.questNext.scripts.OnClick();eq(ui.questPages.text,"13–16 z 16");eq(id(4),305)
+    assert(ui.questRows[4].name.text:find("[?]", 1, true))
     ui.questTabs[2].scripts.OnClick()
-    eq(ui.questPage,1);eq(ui.questPages.text,"1–10 z 13")
+    eq(ui.questPage,1);eq(ui.questPages.text,"1–1 z 1");eq(id(1),304)
+    ui.questTabs[3].scripts.OnClick()
+    eq(ui.questPage,1);eq(ui.questPages.text,"1–12 z 13")
     eq(id(1),302);eq(id(2),309)
+    ui.questSearch:SetText("Durotar");ui.questSearch.scripts.OnTextChanged(ui.questSearch,true)
+    eq(ui.questPages.text,"1–1 z 1");eq(id(1),302)
     ui.questSearch:SetText("302");ui.questSearch.scripts.OnTextChanged(ui.questSearch,true)
     eq(ui.questPages.text,"1–1 z 1");eq(id(1),302)
     ui.questRows[1].scripts.OnClick(ui.questRows[1])
     eq(ui.questCard.TitleText.text,"Available")
     assert(ui.questCard.meta.text:find("#302",1,true))
-    ui.questCard:Hide()
+    assert(ui.questCard.meta.text:find("[9]",1,true))
+    assert(ui.questCard.meta.text:find("Zaległe › Durotar",1,true))
+    assert(ui.questRows[1].name.text:find("[9]",1,true))
+    ui.questCard.previous()
+    eq(ui.questFilter,"available");eq(ui.questSearch:GetText(),"302")
     local previous=ui.questRows[1].quest
     ui.SetOverallLoading()
     eq(ui.questRows[1].quest,previous)
@@ -1526,9 +1633,9 @@ test("Polish text is read through the Rosetta Stone API and its empty rows use l
     assert(not ui.questCard.copyText:find("Tekst zadania po polsku",1,true))
     ui.QuestDetails({id=187,name="Tiger Mastery",status="ready",zoneOrSort=33,requiredLevel=28})
     local card=ui.questCard
-    eq(card.sections[1].title.text,"O co chodzi")
-    eq(card.sections[2].title.text,"Gdzie oddać")
-    eq(card.sections[3].title.text,"Cel zadania")
+    eq(card.sections[1].title.text,"Gdzie oddać")
+    eq(card.sections[2].title.text,"Cel zadania")
+    eq(card.sections[3].title.text,"O co chodzi")
     local _,titleSize=card.TitleText:GetFont()
     eq(titleSize,28)
     assert(card.copyText:find("Ajeck Rouack sprawdza",1,true))
@@ -1559,6 +1666,230 @@ test("map actions use real UI map IDs, cap duplicate pins, and fall back safely"
     opened=nil
     eq(KH.Compendium.OpenMap(points),false);eq(opened,nil)
     UiMapPoint,C_Map.CanSetUserWaypointOnMap,C_Map.SetUserWaypoint,C_Map.OpenWorldMap=nil,nil,nil,nil
+end)
+
+test("library catalog covers 40 unique books and distinguishes character progress", function()
+    local books, catalog = KH.Books, KH.LibraryData.books
+    local items, quests = {}, {}
+    eq(#catalog, 40)
+    for _, book in ipairs(catalog) do
+        assert(not items[book.item] and not quests[book.quest])
+        items[book.item], quests[book.quest] = book, book
+        for _, spot in ipairs(book.spots) do
+            assert(KH.LibraryData.zones[spot.map])
+            assert(spot.x >= 0 and spot.x <= 100 and spot.y >= 0 and spot.y <= 100)
+        end
+    end
+    local oldItems, oldFlag = C_Item, C_QuestLog.IsQuestFlaggedCompleted
+    C_Item = {GetItemCount = function(id, includesBank)
+        eq(includesBank, true)
+        return id == 209846 and 1 or 0
+    end}
+    C_QuestLog.IsQuestFlaggedCompleted = function(id) return id == 78142 end
+    eq(books.Status(items[209845]), "delivered")
+    eq(books.Status(items[209846]), "held")
+    eq(books.Status(items[215817]), "missing")
+    local _, delivered, held = books.List("all")
+    eq(delivered, 1); eq(held, 1)
+    local missing = books.List("missing")
+    eq(#missing, 38)
+    local loch = books.List("zone", 1432)
+    assert(#loch >= 2)
+    for _, row in ipairs(loch) do eq(row.zone, "Loch Modan") end
+    local found, allDelivered, allHeld, total = books.List("all", nil, "  dEmOnS  ")
+    eq(#found, 1);eq(found[1].name, "Demons and You")
+    eq(allDelivered, delivered);eq(allHeld, held);eq(total, 40)
+    eq(#books.List("zone", 1432, "demons"), 0)
+    eq(#books.List("all", nil, "%"), 0)
+    found = books.List("all", nil, "215817")
+    eq(#found, 1);eq(found[1].book.item, 215817)
+    eq(books.Recipient(items[209845], "Horde").title, "Owen Thadd")
+    eq(books.Recipient(items[228134], "Alliance").title, "Jennea Cannon")
+
+    local isolated = {LibraryData = KH.LibraryData}
+    assert(loadfile(ADDON_PATH .. "Books.lua"))("KronikaHordy", isolated)
+    isolated.Books.NoteTurnIn(79950)
+    eq(isolated.Books.Status(items[215817]), "delivered")
+    C_QuestLog.IsQuestFlaggedCompleted = nil
+    eq(books.Status(items[215817]), "unknown")
+    C_Item, C_QuestLog.IsQuestFlaggedCompleted = oldItems, oldFlag
+end)
+
+test("books command opens list, then a localized book card with waypoint actions", function()
+    local ui = KH.UI
+    local oldLocale, oldFaction = KH.Locale.Current(), UnitFactionGroup
+    KH.Locale.Set("plPL")
+    UnitFactionGroup = function() return "Horde" end
+    addonSlash("books")
+    eq(KH.settings.view, "books")
+    eq(ui.bookPanel.shown, true); eq(ui.viewTabs[4].selected.shown, true)
+    eq(ui.bookHeading.text, "Książki")
+    assert(ui.bookProgress.text:find("/ 40", 1, true))
+    ui.bookNext.scripts.OnClick()
+    eq(ui.bookPage, 2)
+    ui.bookTabs[2].scripts.OnClick()
+    eq(ui.bookFilter, "missing")
+    ui.bookNext.scripts.OnClick()
+    eq(ui.bookPage, 2)
+    ui.bookMapTabs[2].scripts.OnClick()
+    eq(KH.settings.bookMapMode, "missing")
+    local first = ui.bookRows[1]
+    first.scripts.OnClick(first)
+    eq(ui.questCard.back.shown, true)
+    assert(ui.questCard.copyText:find("Gdzie znaleźć", 1, true))
+    ui.questCard.previous()
+    eq(ui.questCard.shown, false)
+    eq(ui.bookFilter, "missing"); eq(ui.bookPage, 2)
+    eq(ui.bookSearchHint.shown, true)
+    local progress = ui.bookProgress.text
+    ui.bookSearch:SetText("Demons")
+    ui.bookSearch.scripts.OnTextChanged(ui.bookSearch, true)
+    eq(ui.bookPage, 1);eq(ui.bookSearchHint.shown, false)
+    eq(ui.bookRows[1].entry.name, "Demons and You");eq(ui.bookRows[2].shown, false)
+    eq(ui.bookProgress.text, progress);eq(KH.settings.bookMapMode, "missing")
+    ui.bookRows[1].scripts.OnClick(ui.bookRows[1])
+    eq(ui.questCard.TitleText.text, "Demons and You")
+    ui.questCard.previous()
+    eq(ui.bookSearch:GetText(), "Demons");eq(ui.bookFilter, "missing")
+    ui.bookSearch:SetText("nonexistent title")
+    ui.bookSearch.scripts.OnTextChanged(ui.bookSearch, true)
+    eq(ui.bookEmpty.text, "Brak dopasowań.");eq(ui.bookEmpty.shown, true)
+    ui.bookSearch:SetText("")
+    ui.bookSearch.scripts.OnTextChanged(ui.bookSearch, true)
+    eq(ui.bookSearchHint.shown, true);eq(ui.bookRows[1].shown, true)
+    ui.bookMapTabs[1].scripts.OnClick()
+    eq(KH.settings.bookMapMode, nil)
+
+    local target
+    for _, book in ipairs(KH.LibraryData.books) do if book.item == 215817 then target = book end end
+    ui.OpenBook(target)
+    assert(ui.questCard.copyText:find("ławkę", 1, true))
+    assert(ui.questCard.copyText:find("Owen Thadd", 1, true))
+    local placed
+    TomTom = {AddWaypoint = function(_, map, x, y)
+        placed = {map, x, y}
+        return {}
+    end}
+    ui.questCard.actions[1].action()
+    eq(placed[1], 1443); eq(placed[2], 55.1 / 100); eq(placed[3], 26.2 / 100)
+    eq(ui.questCard.shown, false)
+    TomTom = nil
+    UnitFactionGroup = oldFaction
+    KH.Locale.Set(oldLocale)
+end)
+
+test("all book cards offer pickup waypoints, including the reported Feralas spot", function()
+    local ui = KH.UI
+    local oldLocale, oldFaction = KH.Locale.Current(), UnitFactionGroup
+    KH.Locale.Set("plPL")
+    UnitFactionGroup = function() return "Horde" end
+    for _, book in ipairs(KH.LibraryData.books) do
+        ui.OpenBook(book)
+        local card = ui.questCard
+        eq(card.sections[1].title.text, "Gdzie znaleźć")
+        for index = 1, #book.spots + 1 do
+            eq(card.actions[index].marker.text, "Mapa ›")
+        end
+        if book.item == 220347 then
+            assert(card.copyText:find(KH.Locale.Text("books.uncertain_location"), 1, true))
+            local mapID
+            TomTom = {AddWaypoint = function(_, map, x, y)
+                mapID = map
+                eq(x, 50.6 / 100); eq(y, 15.7 / 100)
+                return {}
+            end}
+            card.actions[1].action()
+            eq(mapID, 1444)
+            TomTom = nil
+        end
+    end
+    ui.questCard:Hide()
+    UnitFactionGroup = oldFaction
+    KH.Locale.Set(oldLocale)
+end)
+
+test("world map pins follow missing books, ignore disputed coordinates and respect the toggle", function()
+    local books = KH.Books
+    local oldMapRect = C_Map.GetMapRectOnMap
+    local oldInitializer = AQCInitializeLibraryBookPin
+    local oldCreateMixin, oldMixin, oldTooltip = CreateFromMixins, Mixin, GameTooltip
+    local added, mapID, captured = {}, 1436
+    CreateFromMixins = function(source)
+        local new = {}
+        for key, value in pairs(source) do new[key] = value end
+        return new
+    end
+    Mixin = function(frame, ...)
+        for index = 1, select("#", ...) do
+            for key, value in pairs(select(index, ...)) do frame[key] = value end
+        end
+    end
+    GameTooltip = {IsOwned = function() return false end}
+    MapCanvasPinMixin = {}
+    local map = {
+        AddDataProvider = function(_, provider) captured = provider end,
+        GetMapID = function() return mapID end,
+        IsShown = function() return true end,
+        RemoveAllPinsByTemplate = function(_, template)
+            eq(template, "AQCLibraryBookPinTemplate")
+            added = {}
+        end,
+        AcquirePin = function(_, template, book, spot, x, y)
+            eq(template, "AQCLibraryBookPinTemplate")
+            added[#added + 1] = {book = book, spot = spot, x = x, y = y}
+        end,
+    }
+    WorldMapFrame = map
+    MapCanvasDataProviderMixin = {GetMap = function() return map end}
+    C_Map.GetMapRectOnMap = function(_, continent)
+        eq(continent, 1415)
+        return .25, .75, .1, .9
+    end
+    local clicked
+    local isolated = {LibraryData = KH.LibraryData, Books = {
+        Status = function(book) return book.item == 209845 and "held" or "missing" end,
+        PinPosition = books.PinPosition,
+    }, Locale = KH.Locale, settings = {bookMapMode = "missing"},
+        UI = {OpenBook = function(book) clicked = book.item end}}
+    assert(loadfile(ADDON_PATH .. "BookMap.lua"))("KronikaHordy", isolated)
+    isolated.Books.RefreshMap()
+    eq(#added, 1); eq(added[1].book.item, 208860)
+    eq(added[1].x, 52.7 / 100)
+    local pin = {
+        UseFrameLevelType = function() end,
+        Icon = {SetTexture = function() end, SetDesaturated = function() end},
+        SetPosition = function(_, x, y) eq(x, added[1].x); eq(y, added[1].y) end,
+    }
+    AQCInitializeLibraryBookPin(pin)
+    local marker = added[1]
+    pin:OnAcquired(marker.book, marker.spot, marker.x, marker.y, "missing")
+    pin:OnClick("LeftButton")
+    eq(clicked, 208860)
+    pin:OnReleased()
+    eq(pin.book, nil)
+
+    mapID = 1415
+    captured:OnMapChanged()
+    assert(#added > 1)
+    for _, pin in ipairs(added) do
+        eq(KH.LibraryData.zones[pin.spot.map].continent, 1415)
+        assert(pin.x >= .25 and pin.x <= .75 and pin.y >= .1 and pin.y <= .9)
+    end
+    mapID = 1444
+    captured:OnMapChanged()
+    eq(#added, 0)
+    mapID = 1436
+    isolated.settings.bookMapMode = "all"
+    isolated.Books.RefreshMap()
+    eq(#added, 2)
+    isolated.settings.bookMapMode = nil
+    isolated.Books.RefreshMap()
+    eq(#added, 0)
+
+    WorldMapFrame, MapCanvasPinMixin, MapCanvasDataProviderMixin = nil, nil, nil
+    C_Map.GetMapRectOnMap = oldMapRect
+    CreateFromMixins, AQCInitializeLibraryBookPin = oldCreateMixin, oldInitializer
+    Mixin, GameTooltip = oldMixin, oldTooltip
 end)
 
 test("Lost for Words keeps trail and objective pins separate in both languages",function()
@@ -1685,6 +2016,8 @@ test("quest view loads from saved settings, uses the same scan and fits the pane
     ui.ShowView("zone");ui.ShowView("overall");ui.ShowView("quests");drain()
     eq(ui.overallSummary,cached)
     local controls={ui.questSearch,ui.questPrev,ui.questNext,ui.questFoot,ui.lock,ui.refresh}
+    local heading, pin = bounds(ui.questOrder, ui.frame), bounds(ui.lock, ui.frame)
+    assert(heading.x + heading.w < pin.x)
     for _,group in ipairs({ui.viewTabs,ui.questTabs,ui.questRows}) do
         for _,w in ipairs(group) do table.insert(controls,w) end
     end
@@ -2005,7 +2338,7 @@ test("first run offers languages without Questie and saves a shared selection", 
     local instance, send = freshSession(nil)
     send("PLAYER_LOGIN")
     eq(instance.Locale.Current(), "enUS")
-    eq(instance.UI.viewTabs[2].caption.text, "Overview")
+    eq(instance.UI.viewTabs[2].caption.text, "Progress")
     assert(instance.UI.zoneError:find("Enable Questie and QuestieDB", 1, true))
     eq(instance.UI.questCard.TitleText.text, "Language")
     eq(instance.UI.questCard.actions[1].text, "English")

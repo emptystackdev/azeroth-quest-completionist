@@ -106,7 +106,8 @@ local function init()
     KronikaHordySettings = s
     s.scale = type(s.scale) == "number" and math.max(.6, math.min(1.5, s.scale)) or 1
     s.expanded = s.expanded == true; s.locked = s.locked == true
-    if s.view ~= "overall" and s.view ~= "quests" then s.view = "zone" end
+    if s.view ~= "overall" and s.view ~= "quests" and s.view ~= "books" then s.view = "zone" end
+    if s.view ~= "zone" then s.expanded = true end
     s.visible = s.visible ~= false
     if type(s.firstTurnIns) ~= "table" then s.firstTurnIns = {} end
     if type(s.zoneID) ~= "number" then s.zoneID = nil end
@@ -115,6 +116,7 @@ local function init()
     if type(p) ~= "table" or not anchors[p.point] or not anchors[p.relativePoint] or type(p.x) ~= "number" or type(p.y) ~= "number" then s.position = nil end
     KH.settings = s; started = true
     KH.UI.Create()
+    KH.Books.RefreshMap()
     local registered = false
     if Questie and Questie.API and type(Questie.API.RegisterOnReady) == "function" then
         registered = pcall(Questie.API.RegisterOnReady, function()
@@ -159,6 +161,7 @@ SlashCmdList.KRONIKAHORDY = function(msg)
     elseif command == "auto" then KH.settings.zoneID = nil; KH.Refresh()
     elseif command == "raport" or command == "report" then KH.UI.Report()
     elseif command == "bug" or command == "blad" then KH.UI.OpenBugReport()
+    elseif command == "books" or command == "ksiazki" then KH.UI.OpenBooks()
     elseif command == "language" or command == "jezyk" then KH.UI.OpenLanguage()
     elseif command == "debug" then print(KH.displayName .. " · " .. (KH.lastError or L("command.no_errors")))
     elseif command == "help" or command == "pomoc" then
@@ -170,15 +173,33 @@ SlashCmdList.KRONIKAHORDY = function(msg)
     end
 end
 
+local function refreshLibrary()
+    KH.Books.RefreshMap()
+    KH.UI.RefreshLibrary()
+end
+
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_LOGIN" then init()
-    elseif event == "QUEST_TURNED_IN" then KH.Adapter.NoteTurnIn(...); KH.QueueRefresh()
-    elseif event == "PLAYER_REGEN_ENABLED" then if pending then pending = false; KH.QueueRefresh() end
+    elseif event == "ADDON_LOADED" then
+        if started and ... == "Blizzard_WorldMap" then KH.Books.RefreshMap() end
+    elseif event == "BAG_UPDATE_DELAYED" or event == "BANKFRAME_OPENED" then
+        if started then refreshLibrary() end
+    elseif event == "QUEST_TURNED_IN" then
+        KH.Adapter.NoteTurnIn(...)
+        KH.Books.NoteTurnIn(...)
+        refreshLibrary()
+        KH.QueueRefresh()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if pending then pending = false; KH.QueueRefresh() end
+        KH.Books.RefreshMap()
     elseif event == "PLAYER_LEVEL_UP" or event == "UPDATE_FACTION" or event == "SKILL_LINES_CHANGED" then
         overallDirty = true; KH.QueueRefresh()
     else KH.QueueRefresh() end
 end)
 eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:RegisterEvent("ADDON_LOADED")
+eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+eventFrame:RegisterEvent("BANKFRAME_OPENED")
 eventFrame:RegisterEvent("QUEST_TURNED_IN")
 eventFrame:RegisterEvent("QUEST_LOG_UPDATE")
 eventFrame:RegisterEvent("QUEST_ACCEPTED")

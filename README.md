@@ -8,7 +8,15 @@ Track quests and plan dungeon runs in **World of Warcraft: Forever**. Open the a
 
 ## Install
 
-Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `KronikaHordy` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.14.0-beta.1**. See the [addon guide](addon/KronikaHordy/README.md) for details.
+Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `KronikaHordy` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.15.0-beta.1**. See the [addon guide](addon/KronikaHordy/README.md) for details.
+
+The map icon in the header jumps to your current zone from any view. The **Progress** tab covers your character, and **Missing** lists unfinished quests across zones. The bracketed number on a quest row and card is the quest’s level.
+
+## Library books
+
+Open **Books** or **`/aqc books`** for the Forever library catalog. Search by title or item ID and filter the results to missing books or your current zone. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. Use the map controls to show missing books or all known locations. Clicking a map icon opens the book card. TomTom is optional. The disputed Feralas location is labelled on its card.
+
+The catalog adapts location data from [Librarian Books Forever](https://www.curseforge.com/wow/addons/librarian-forever/files/9944606) by Nacho Roca. The package includes its [MIT notice](addon/KronikaHordy/Licenses/Librarian-MIT.txt).
 
 ## Report a bug
 
@@ -30,6 +38,7 @@ Edit translations in `addon/locales/` and regenerate `LocaleData.lua` with the b
 ## Release policy
 
 - During the beta, advance the suffix for every beta release in the current series, such as `0.13.0-beta.7` → `0.13.0-beta.8`.
+- Start a new minor beta series for a substantial feature update, such as `0.14.0-beta.1` → `0.15.0-beta.1`.
 - After `1.0.0`, use the patch number for fixes to quest data, wording and behaviour, the minor number for backwards-compatible features or larger content additions, and the major number for incompatible changes to the documented addon commands or saved data.
 - Use the same version in the addon TOC and the Git tag, with a `v` prefix on the tag.
 
