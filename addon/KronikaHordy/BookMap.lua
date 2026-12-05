@@ -15,25 +15,26 @@ end
 function Pin:OnAcquired(book, spot, x, y, status)
     setMarker(self, book, spot, status)
     self:SetPosition(x, y)
+    self:ApplyCurrentScale()
 end
 
 function Pin:OnReleased()
+    Pin.OnMouseLeave(self)
     self.book, self.spot, self.status = nil, nil, nil
 end
 
 function Pin:OnMouseEnter()
     if not self.book then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:ClearLines()
-    GameTooltip:AddLine(Books.Name(self.book))
-    GameTooltip:AddLine(L("books.status." .. self.status), 1, 1, 1)
-    GameTooltip:AddLine(("%s  %.1f, %.1f"):format(Books.ZoneName(self.spot.map), self.spot.x, self.spot.y), 1, 1, 1)
-    GameTooltip:AddLine(L("books.open_card"), .85, .79, .66)
-    GameTooltip:Show()
+    KH.UI.ShowTooltip(self, Books.Name(self.book), {
+        L("books.status." .. self.status),
+        ("%s  %.1f, %.1f"):format(Books.ZoneName(self.spot.map), self.spot.x, self.spot.y),
+        L("books.open_card"),
+    })
 end
 
 function Pin:OnMouseLeave()
-    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    local tooltip = KH.UI.tooltip
+    if tooltip and tooltip:IsOwned(self) then KH.UI.HideTooltip() end
 end
 
 function Pin:OnClick(button)
@@ -55,6 +56,8 @@ end
 function AQCInitializeLibraryBookPin(frame)
     Mixin(frame, MapCanvasPinMixin, Pin)
     frame:UseFrameLevelType("PIN_FRAME_LEVEL_AREA_POI")
+    frame:SetIgnoreGlobalPinScale(true)
+    frame:SetScalingLimits(1, 1, 1)
 end
 
 local function mapMode()

@@ -159,7 +159,7 @@ local function buttonIcon(control, key)
     control.caption:SetJustifyH("LEFT")
 end
 
-local function tip(frame, title, lines)
+function UI.ShowTooltip(frame, title, lines)
     if not UI.tooltip then
         UI.tooltip = CreateFrame("GameTooltip", "KronikaHordyTooltip", UIParent, "GameTooltipTemplate")
     end
@@ -192,7 +192,7 @@ local function edit(parent, x, y, width, hint, callback)
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     e:SetScript("OnTextChanged", function(self, user) if user then callback(self:GetText()) end end)
-    e:SetScript("OnEnter", function(self) tip(self, hint, {L("search.by_name_or_id")}) end)
+    e:SetScript("OnEnter", function(self) UI.ShowTooltip(self, hint, {L("search.by_name_or_id")}) end)
     e:SetScript("OnLeave", UI.HideTooltip)
     return e
 end
@@ -337,7 +337,7 @@ function UI.CreateOverviewList()
         row:SetScript("OnEnter", function(self)
             local s = self.summary
             if not s then return end
-            tip(self, s.zoneName, {L("overview.done_count") .. s.done .. " / " .. s.total,
+            UI.ShowTooltip(self, s.zoneName, {L("overview.done_count") .. s.done .. " / " .. s.total,
                 L("overview.active_count") .. s.activeAll .. L("overview.ready_count") .. s.readyAll,
                 L("overview.available_count") .. s.available .. L("overview.blocked_count") .. s.blocked,
                 L("overview.unknown_count") .. s.unknown,
@@ -424,7 +424,7 @@ local function questRow(parent, y)
         local start = KH.Adapter.QuestStart(q)
         if start[1] then table.insert(lines, L("quest.pickup_prefix") .. start[1]) end
         table.insert(lines, L("quest.click_tooltip"))
-        tip(self, q.name, lines)
+        UI.ShowTooltip(self, q.name, lines)
     end)
     row:SetScript("OnLeave", UI.HideTooltip)
     row:SetScript("OnClick", function(self)
@@ -571,24 +571,24 @@ function UI.Create()
     UI.currentZone:SetHeight(HEADER_ACTION_HEIGHT)
     buttonIcon(UI.currentZone, "pin")
     UI.currentZone:SetScript("OnEnter", function(self)
-        tip(self, L("zone.current"), {UI.currentZoneName or L("zone.open_current")})
+        UI.ShowTooltip(self, L("zone.current"), {UI.currentZoneName or L("zone.open_current")})
     end)
     UI.currentZone:SetScript("OnLeave", UI.HideTooltip)
     UI.bugReport = button(f, "", HEADER_REPORT_X, HEADER_ACTION_Y, 23,
         function() UI.OpenBugReport() end, "quiet")
     rowIcon(UI.bugReport, "report", 17, 3)
     UI.bugReport:SetHeight(HEADER_ACTION_HEIGHT)
-    UI.bugReport:SetScript("OnEnter", function(self) tip(self, L("report.quest_title"), {}) end)
+    UI.bugReport:SetScript("OnEnter", function(self) UI.ShowTooltip(self, L("report.quest_title"), {}) end)
     UI.bugReport:SetScript("OnLeave", UI.HideTooltip)
     UI.language = button(f, KH.Locale.Current():sub(1, 2):upper(), WIDTH - 83, HEADER_ACTION_Y, 42,
         function() UI.OpenLanguage() end, "quiet")
     UI.language:SetHeight(HEADER_ACTION_HEIGHT)
-    UI.language:SetScript("OnEnter", function(self) tip(self, L("locale.title"), {L("locale.hint")}) end)
+    UI.language:SetScript("OnEnter", function(self) UI.ShowTooltip(self, L("locale.title"), {L("locale.hint")}) end)
     UI.language:SetScript("OnLeave", UI.HideTooltip)
     UI.modeButton = button(f, L(KronikaAzerothPreferences.ultraCompletionist and "mode.active_button" or "mode.button"),
         WIDTH - 141, HEADER_ACTION_Y, 54, function() UI.OpenCompletionMode() end, "quiet")
     UI.modeButton:SetHeight(HEADER_ACTION_HEIGHT)
-    UI.modeButton:SetScript("OnEnter", function(self) tip(self, L("mode.title"), {L("mode.description")}) end)
+    UI.modeButton:SetScript("OnEnter", function(self) UI.ShowTooltip(self, L("mode.title"), {L("mode.description")}) end)
     UI.modeButton:SetScript("OnLeave", UI.HideTooltip)
     f:SetScript("OnHide", function() if UI.completionMode then UI.completionMode:Hide() end end)
 
@@ -620,7 +620,7 @@ function UI.Create()
     UI.progress:SetPoint("CENTER")
     UI.bar:EnableMouse(true)
     UI.bar:SetScript("OnEnter", function(self)
-        tip(self, L("progress.zone_tooltip"), {
+        UI.ShowTooltip(self, L("progress.zone_tooltip"), {
             L(KronikaAzerothPreferences.ultraCompletionist and "mode.formula" or "progress.zone_formula"),
             L(KronikaAzerothPreferences.ultraCompletionist and "mode.excluded" or "progress.excluded"),
             L("progress.blocked"),
@@ -645,7 +645,7 @@ function UI.Create()
     polishFont(UI.overallProgress); UI.overallProgress:SetPoint("CENTER")
     UI.overallBar:EnableMouse(true)
     UI.overallBar:SetScript("OnEnter", function(self)
-        tip(self, L("overview.tooltip"), {
+        UI.ShowTooltip(self, L("overview.tooltip"), {
             L("overview.scope"),
             L("overview.unique"),
             L("overview.excluded"),
@@ -896,7 +896,7 @@ function UI.TextWindow(title, text, issueURL)
         f.issueHint = label(f, "GameFontHighlightSmall", INSET, -84, 548)
         f.issueHint:SetText(L("report.github_hint"))
         f.issueField = edit(f, INSET, -104, 548, L("report.github_url"), function() end)
-        f.issueField:SetScript("OnEnter", function(self) tip(self, L("report.github_url"), {L("report.github_copy")}) end)
+        f.issueField:SetScript("OnEnter", function(self) UI.ShowTooltip(self, L("report.github_url"), {L("report.github_copy")}) end)
         f.issueField:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
         f.issueField:SetScript("OnTextChanged", function(self, user) if user then self:SetText(self.issueURL) end end)
         button(f, L("copy.select"), INSET, -452, 220, function() box:SetFocus(); box:HighlightText() end)
@@ -1063,6 +1063,29 @@ local function createCompanionPreview(parent)
     return preview
 end
 
+local function fitCompanionScene(scene, actor, camera)
+    local left, back, bottom, right, front, top = actor:GetActiveBoundingBox()
+    if not (left and back and bottom and right and front and top) then return end
+    local width, depth, height = right - left, front - back, top - bottom
+    local radius = math.sqrt(width * width + depth * depth + height * height) * actor:GetScale() / 2
+    local halfFov = scene:GetCameraFieldOfView() / 2
+    if radius <= 0 or halfFov <= 0 or halfFov >= math.pi / 2 then return end
+
+    -- The journal camera is framed for its own inset. Fit our view to the pet
+    -- once its bounds and scale are ready, with room for it to turn.
+    local distance = radius * 1.12 / math.sin(halfFov)
+    actor:SetUseCenterForOrigin(true, true, true)
+    actor:SetPosition(0, 0, 0)
+    camera:SetTargetSpline(nil)
+    camera:SetTarget(0, 0, 0)
+    camera:SetMinZoomDistance(distance * .6)
+    camera:SetMaxZoomDistance(distance * 1.9)
+    camera:SetZoomDistance(distance)
+    camera:SnapAllInterpolatedValues()
+    camera:SynchronizeCamera()
+    actor:SetOnSizeChangedCallback(nil)
+end
+
 local function showCompanionScene(preview, display, sceneID)
     if not (ModelSceneMixin and display and display > 0 and sceneID and sceneID > 0) then return false end
     if not preview.scene then
@@ -1079,6 +1102,10 @@ local function showCompanionScene(preview, display, sceneID)
     local wrapped = scene:GetActorByTag("wrapped")
     if wrapped then wrapped:Hide() end
     local actor = scene:GetActorByTag("unwrapped")
+    local camera = scene:GetActiveCamera()
+    if actor and camera and camera:GetCameraType() == "OrbitCamera" then
+        actor:SetOnSizeChangedCallback(function(model) fitCompanionScene(scene, model, camera) end)
+    end
     if actor and actor:SetModelByCreatureDisplayID(display) then
         preview.icon:Hide()
         preview.hint:Show()
@@ -1821,7 +1848,7 @@ local function collectionRow(panel, y, icon, open, onHover)
     local chevron = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 16, -5, 12)
     chevron:SetFont(FONT_PATH, 17, ""); chevron:SetText("›")
     row:SetScript("OnEnter", function(self)
-        if self.entry then tip(self, self.entry.name, onHover(self.entry)) end
+        if self.entry then UI.ShowTooltip(self, self.entry.name, onHover(self.entry)) end
     end)
     row:SetScript("OnLeave", UI.HideTooltip)
     row:SetScript("OnClick", function(self)

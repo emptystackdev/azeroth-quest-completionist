@@ -179,6 +179,8 @@ function methods:GetDisabledFontObject() return self.disabledFont or GameFontDis
 function methods:SetNormalFontObject(font) self.normalFont=font end
 function methods:SetHighlightFontObject(font) self.highlightFont=font end
 function methods:SetDisabledFontObject(font) self.disabledFont=font end
+function methods:SetOwner(owner) self.owner = owner end
+function methods:IsOwned(owner) return self.owner == owner end
 function methods:ClearLines() self.tipLines=0 end
 function methods:NumLines() return self.tipLines or 0 end
 function methods:AddLine(text)
@@ -1385,7 +1387,28 @@ test("pet cards switch species cameras and fall back when a scene has no pet act
         local frame = createFrame(kind, name, parent, template)
         if template == "ModelSceneMixinTemplate" then
             local wrapped = {Hide = function() frame.wrappedHidden = true end}
-            local actor = {SetModelByCreatureDisplayID = function(_, id) frame.display = id; return true end}
+            local actor = {}
+            local camera = {
+                GetCameraType = function() return "OrbitCamera" end,
+                SetTargetSpline = function(self, spline) self.spline = spline end,
+                SetTarget = function(self, ...) self.target = {...} end,
+                SetMinZoomDistance = function(self, value) self.minDistance = value end,
+                SetMaxZoomDistance = function(self, value) self.maxDistance = value end,
+                SetZoomDistance = function(self, value) self.distance = value end,
+                SnapAllInterpolatedValues = function(self) self.snapped = true end,
+                SynchronizeCamera = function(self) self.synced = true end,
+            }
+            function actor:SetModelByCreatureDisplayID(id) frame.display = id; return true end
+            function actor:SetOnSizeChangedCallback(callback) self.onSizeChanged = callback end
+            function actor:GetActiveBoundingBox()
+                if self.bounds then return unpack(self.bounds) end
+            end
+            function actor:GetScale() return 1 end
+            function actor:SetUseCenterForOrigin(...) self.center = {...} end
+            function actor:SetPosition(...) self.position = {...} end
+            frame.actor, frame.orbit = actor, camera
+            function frame:GetActiveCamera() return camera end
+            function frame:GetCameraFieldOfView() return math.pi / 3 end
             function frame:GetActorByTag(tag)
                 if tag == "wrapped" then return wrapped end
                 if tag == "unwrapped" and useActor then return actor end
@@ -1395,6 +1418,7 @@ test("pet cards switch species cameras and fall back when a scene has no pet act
             end
             function frame:ClearScene()
                 self.camera, self.display, self.wrappedHidden = nil, nil, nil
+                self.actor.onSizeChanged = nil
             end
         end
         return frame
@@ -1410,11 +1434,25 @@ test("pet cards switch species cameras and fall back when a scene has no pet act
     eq(preview.model:IsShown(), false)
     eq(preview.icon:IsShown(), false)
     eq(preview.hint:IsShown(), true)
+    scene.actor:onSizeChanged()
+    eq(scene.orbit.distance, nil)
+    scene.actor.bounds = {-1, -1, 0, 1, 1, 4}
+    scene.actor:onSizeChanged()
+    local largeDistance = scene.orbit.distance
+    assert(largeDistance > 0 and scene.orbit.maxDistance > largeDistance and largeDistance > scene.orbit.minDistance)
+    eq(scene.actor.center[3], true)
+    eq(scene.actor.position[3], 0)
+    eq(scene.orbit.target[3], 0)
+    eq(scene.orbit.snapped, true); eq(scene.orbit.synced, true)
+    eq(scene.actor.onSizeChanged, nil)
 
     ui.OpenCompanion(KH.Companions.List(true, false, "70")[1])
     eq(preview.scene, scene)
     eq(scene.camera, 1271)
     eq(scene.display, 1070)
+    scene.actor.bounds = {-1, -1, 0, 1, 1, 1}
+    scene.actor:onSizeChanged()
+    assert(scene.orbit.distance < largeDistance)
 
     useActor = false
     ui.OpenCompanion(KH.Companions.List(true, false, "70")[1])
@@ -2081,25 +2119,36 @@ test("world map pins follow missing books, ignore disputed coordinates and respe
     local clicked
     local isolated = {LibraryData = KH.LibraryData, Books = {
         Status = function(book) return book.item == 209845 and "held" or "missing" end,
-        PinPosition = books.PinPosition,
+        PinPosition = books.PinPosition, Name = books.Name, ZoneName = books.ZoneName,
     }, Locale = KH.Locale, settings = {bookMapMode = "missing"},
-        UI = {OpenBook = function(book) clicked = book.item end}}
+        UI = setmetatable({OpenBook = function(book) clicked = book.item end}, {__index = KH.UI})}
     assert(loadfile(ADDON_PATH .. "BookMap.lua"))("KronikaHordy", isolated)
     isolated.Books.RefreshMap()
     eq(#added, 1); eq(added[1].book.item, 208860)
     eq(added[1].x, 52.7 / 100)
     local pin = {
         UseFrameLevelType = function() end,
+        SetIgnoreGlobalPinScale = function(self, ignore) self.ignore = ignore end,
+        SetScalingLimits = function(self, ...) self.scalingLimits = {...} end,
+        ApplyCurrentScale = function(self) self.scaled = true end,
         Icon = {SetTexture = function() end, SetDesaturated = function() end},
         SetPosition = function(_, x, y) eq(x, added[1].x); eq(y, added[1].y) end,
     }
     AQCInitializeLibraryBookPin(pin)
     local marker = added[1]
     pin:OnAcquired(marker.book, marker.spot, marker.x, marker.y, "missing")
+    eq(table.concat(pin.scalingLimits, ","), "1,1,1")
+    eq(pin.ignore, true); eq(pin.scaled, true)
+    pin:OnMouseEnter()
+    eq(KH.UI.tooltip:IsOwned(pin), true)
+    local hint = KronikaHordyTooltipTextLeft4
+    eq(hint.text, KH.Locale.Text("books.open_card"))
+    assert(hint:GetFont():find("NotoSerif", 1, true))
     pin:OnClick("LeftButton")
-    eq(clicked, 208860)
+    eq(clicked, 208860); eq(KH.UI.tooltip:IsShown(), false)
+    pin:OnMouseEnter()
     pin:OnReleased()
-    eq(pin.book, nil)
+    eq(pin.book, nil); eq(KH.UI.tooltip:IsShown(), false)
 
     mapID = 1415
     captured:OnMapChanged()
