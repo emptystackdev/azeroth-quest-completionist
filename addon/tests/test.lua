@@ -1638,6 +1638,36 @@ test("books command opens list, then a localized book card with waypoint actions
     KH.Locale.Set(oldLocale)
 end)
 
+test("all book cards offer pickup waypoints, including the reported Feralas spot", function()
+    local ui = KH.UI
+    local oldLocale, oldFaction = KH.Locale.Current(), UnitFactionGroup
+    KH.Locale.Set("plPL")
+    UnitFactionGroup = function() return "Horde" end
+    for _, book in ipairs(KH.LibraryData.books) do
+        ui.OpenBook(book)
+        local card = ui.questCard
+        eq(card.sections[1].title.text, "Gdzie znaleźć")
+        for index = 1, #book.spots + 1 do
+            eq(card.actions[index].marker.text, "Mapa ›")
+        end
+        if book.item == 220347 then
+            assert(card.copyText:find(KH.Locale.Text("books.uncertain_location"), 1, true))
+            local mapID
+            TomTom = {AddWaypoint = function(_, map, x, y)
+                mapID = map
+                eq(x, 50.6 / 100); eq(y, 15.7 / 100)
+                return {}
+            end}
+            card.actions[1].action()
+            eq(mapID, 1444)
+            TomTom = nil
+        end
+    end
+    ui.questCard:Hide()
+    UnitFactionGroup = oldFaction
+    KH.Locale.Set(oldLocale)
+end)
+
 test("world map pins follow missing books, ignore disputed coordinates and respect the toggle", function()
     local books = KH.Books
     local oldMapRect = C_Map.GetMapRectOnMap

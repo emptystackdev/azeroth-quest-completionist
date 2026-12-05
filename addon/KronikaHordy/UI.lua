@@ -1533,10 +1533,9 @@ function UI.OpenBook(book, previous)
         if spot.place then body[#body + 1] = spot.place end
         if object then body[#body + 1] = object end
         if spot.uncertain then body[#body + 1] = L("books.uncertain_location") end
-        local actions = not spot.uncertain and waypointActions({
+        local actions = waypointActions({
             {map = spot.map, x = spot.x, y = spot.y, title = name},
         }, location, true)
-        if not actions then table.insert(body, 1, location) end
         addSection(sections, L("books.find"), body, actions)
     end
     local tipKey = "books.tip." .. book.item
