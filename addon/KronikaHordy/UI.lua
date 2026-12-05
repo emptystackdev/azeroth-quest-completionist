@@ -1851,7 +1851,7 @@ function UI.CreateBookList()
     UI.bookMapTabs = {}
     for i, spec in ipairs(bookMapModes) do
         local b = button(panel, L(spec[2]), INSET + 109, -174, CONTENT_WIDTH - 109, function()
-            KH.settings.bookMapMode = spec[1] or nil
+            KH.settings.bookMapMode = spec[1]
             KH.Books.RefreshMap()
             UI.RenderBookList()
         end, "tab", 12)
@@ -1915,7 +1915,7 @@ function UI.RenderBookList()
     UI.bookBar:SetValue(total > 0 and delivered / total or 0)
     Skin.Progress(UI.bookBar, total > 0 and delivered == total)
     for i, b in ipairs(UI.bookMapTabs) do
-        local selected = bookMapModes[i][1] == (KH.settings.bookMapMode or false)
+        local selected = bookMapModes[i][1] == KH.settings.bookMapMode
         b:SetEnabled(not selected); b.selected:SetShown(selected)
     end
     for i, b in ipairs(UI.bookTabs) do

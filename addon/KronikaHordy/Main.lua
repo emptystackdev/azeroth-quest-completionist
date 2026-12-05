@@ -109,6 +109,7 @@ local function init()
     if s.view ~= "overall" and s.view ~= "quests" and s.view ~= "books" and s.view ~= "companions" then s.view = "zone" end
     if s.view ~= "zone" then s.expanded = true end
     s.visible = s.visible ~= false
+    if s.bookMapMode == nil then s.bookMapMode = "all" end
     if type(s.firstTurnIns) ~= "table" then s.firstTurnIns = {} end
     if type(s.zoneID) ~= "number" then s.zoneID = nil end
     local p = s.position

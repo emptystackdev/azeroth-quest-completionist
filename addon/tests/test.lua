@@ -1979,7 +1979,7 @@ test("books command opens list, then a localized book card with waypoint actions
     ui.bookSearch.scripts.OnTextChanged(ui.bookSearch, true)
     eq(ui.bookSearchHint.shown, true);eq(ui.bookRows[1].shown, true)
     ui.bookMapTabs[1].scripts.OnClick()
-    eq(KH.settings.bookMapMode, nil)
+    eq(KH.settings.bookMapMode, false)
 
     local target
     for _, book in ipairs(KH.LibraryData.books) do if book.item == 215817 then target = book end end
@@ -2103,7 +2103,7 @@ test("world map pins follow missing books, ignore disputed coordinates and respe
     isolated.settings.bookMapMode = "all"
     isolated.Books.RefreshMap()
     eq(#added, 2)
-    isolated.settings.bookMapMode = nil
+    isolated.settings.bookMapMode = false
     isolated.Books.RefreshMap()
     eq(#added, 0)
 
@@ -2206,7 +2206,7 @@ test("library minimap markers follow movement, rotation, zoom and book progress"
     isolated.Books.RefreshMap()
     eq(pins[1].book.item, 4)
     for _, pin in ipairs(pins) do eq(pin.shown, false) end
-    isolated.settings.bookMapMode = nil
+    isolated.settings.bookMapMode = false
     isolated.Books.RefreshMap()
     eq(layer.shown, false)
     C_Map, C_Minimap, Minimap = savedMap, savedMinimapAPI, savedMinimap
@@ -2660,6 +2660,7 @@ test("first run offers languages without Questie and saves a shared selection", 
     local instance, send = freshSession(nil)
     send("PLAYER_LOGIN")
     eq(instance.Locale.Current(), "enUS")
+    eq(instance.settings.bookMapMode, "all")
     eq(instance.UI.viewTabs[2].caption.text, "Progress")
     assert(instance.UI.zoneError:find("Enable Questie and QuestieDB", 1, true))
     eq(instance.UI.questCard.TitleText.text, "Language")
@@ -2669,6 +2670,30 @@ test("first run offers languages without Questie and saves a shared selection", 
     eq(KronikaAzerothPreferences.locale, "plPL"); eq(reloaded, true)
     Questie, KronikaAzerothPreferences, KronikaHordySettings, ReloadUI = savedQuestie, prefs, settings, savedReload
     drain()
+end)
+
+test("upgrading shows all book markers and preserves the selected mode on next login", function()
+    local savedSettings, savedInitializer = KronikaHordySettings, AQCInitializeLibraryBookPin
+    local config = {view = "books"}
+    local instance, login = freshSession(config)
+    login("PLAYER_LOGIN")
+    eq(config.bookMapMode, "all")
+    eq(instance.UI.bookMapTabs[3].selected:IsShown(), true)
+
+    instance.UI.bookMapTabs[1].scripts.OnClick()
+    eq(config.bookMapMode, false)
+    instance, login = freshSession(config)
+    login("PLAYER_LOGIN")
+    eq(config.bookMapMode, false)
+    eq(instance.UI.bookMapTabs[1].selected:IsShown(), true)
+
+    instance.UI.bookMapTabs[2].scripts.OnClick()
+    instance, login = freshSession(config)
+    login("PLAYER_LOGIN")
+    eq(config.bookMapMode, "missing")
+    eq(instance.UI.bookMapTabs[2].selected:IsShown(), true)
+    drain()
+    KronikaHordySettings, AQCInitializeLibraryBookPin = savedSettings, savedInitializer
 end)
 
 test("Ultra is unchecked on first open, and saving the default skips later prompts", function()
