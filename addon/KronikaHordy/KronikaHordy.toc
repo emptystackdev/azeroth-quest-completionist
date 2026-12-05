@@ -22,6 +22,8 @@ BookData.lua
 Books.lua
 BookMap.lua
 BookMap.xml
+CompanionData.lua
+Companions.lua
 DungeonRunStages.lua
 DungeonGuide.lua
 QuestProgress.lua

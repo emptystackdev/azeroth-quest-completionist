@@ -1,0 +1,83 @@
+local _, KH = ...
+local L = KH.Locale.Text
+local catalog, sources = KH.CompanionData, KH.CompanionSources
+local Companions = {}
+KH.Companions = Companions
+
+local paidKinds = {shop = true, subscription = true, edition = true, access = true}
+
+local function readCollection()
+    local journal = C_PetJournal
+    if not (journal and journal.GetOwnedPetIDs and journal.GetPetInfoTableByPetID) then
+        return {}, false
+    end
+    local ids = journal.GetOwnedPetIDs()
+    if type(ids) ~= "table" then return {}, false end
+
+    local owned, ready = {}, true
+    for _, petID in ipairs(ids) do
+        local info = journal.GetPetInfoTableByPetID(petID)
+        if info and info.speciesID then
+            owned[info.speciesID] = info
+        else
+            ready = false
+        end
+    end
+    return owned, ready
+end
+
+function Companions.ItemName(item)
+    return C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item)
+end
+
+function Companions.SourceText(entry)
+    if entry.source then return L("pets.source." .. entry.source) end
+    local journal = C_PetJournal
+    local info = journal and journal.GetPetInfoTableBySpeciesID and journal.GetPetInfoTableBySpeciesID(entry.id)
+    if info and info.sourceText and info.sourceText:find("%S") then return info.sourceText end
+    return L("pets.source_unknown")
+end
+
+function Companions.List(showPaid, onlyMissing, query)
+    local owned, ready = readCollection()
+    local rows, counts = {}, {total = 0, owned = 0, unknownSource = 0, ready = ready}
+    local lower = strlower or string.lower
+    query = lower((query or ""):match("^%s*(.-)%s*$"))
+
+    local function add(id, pet)
+        local source = sources[pet.source]
+        local kind = source and source.kind or "unknown"
+        if not showPaid and paidKinds[kind] then return end
+
+        local info = owned[id]
+        counts.total = counts.total + 1
+        if info then counts.owned = counts.owned + 1 end
+        if not source then counts.unknownSource = counts.unknownSource + 1 end
+        if onlyMissing and (info or not ready) then return end
+
+        local name = info and info.name or pet.name
+        local itemName = query ~= "" and pet.item and Companions.ItemName(pet.item)
+        if query ~= "" and tostring(id) ~= query and not (pet.item and tostring(pet.item) == query)
+            and not lower(name):find(query, 1, true) and not lower(pet.name):find(query, 1, true)
+            and not (itemName and lower(itemName):find(query, 1, true))
+            and not (source and lower(L("pets.source." .. pet.source)):find(query, 1, true))
+            and not lower(L("pets.kind." .. kind)):find(query, 1, true) then return end
+
+        rows[#rows + 1] = {
+            id = id, name = name, icon = info and info.icon or pet.icon,
+            item = pet.item,
+            kind = kind, source = pet.source, point = source and source.point,
+            status = info and "owned" or ready and "missing" or "unknown",
+        }
+    end
+
+    for id, pet in pairs(catalog) do add(id, pet) end
+    for id, info in pairs(owned) do
+        if not catalog[id] and info.name then add(id, info) end
+    end
+    table.sort(rows, function(a, b)
+        if a.name ~= b.name then return a.name < b.name end
+        return a.id < b.id
+    end)
+    return rows, counts
+end

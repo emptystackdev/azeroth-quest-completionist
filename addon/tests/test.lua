@@ -621,6 +621,8 @@ assert(loadfile(ADDON_PATH.."Compendium.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."BookData.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."Books.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."BookMap.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."CompanionData.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."Companions.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."DungeonRunStages.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."DungeonGuide.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."QuestProgress.lua"))("KronikaHordy",KH)
@@ -1217,6 +1219,95 @@ test("overview groups search and pagination keep world dungeons and other quests
     ui.overviewTabs[3].scripts.OnClick();eq(#ui.OverviewList(),1);eq(ui.overviewRows[1].summary.zoneID,-82)
 end)
 
+test("hiding finished categories persists, resets pagination, and keeps incomplete records", function()
+    local ui = KH.UI
+    local savedPrefs = KronikaAzerothPreferences.hideCompletedOverview
+    ui.UpdateOverall(overviewFixture())
+    ui.ShowView("overall")
+    ui.overviewTabs[1].scripts.OnClick()
+    ui.overviewPage = 2
+    ui.overviewHideCompleted:SetChecked(true)
+    ui.overviewHideCompleted.scripts.OnClick(ui.overviewHideCompleted)
+    eq(KronikaAzerothPreferences.hideCompletedOverview, true)
+    eq(ui.overviewPage, 1)
+    eq(#ui.OverviewList(), 9)
+    for _, zone in ipairs(ui.OverviewList()) do assert(zone.percent ~= 100 or zone.unknown > 0) end
+    ui.overviewTabs[2].scripts.OnClick()
+    eq(#ui.OverviewList(), 1)
+    eq(ui.OverviewList()[1].zoneID, 16911)
+    assert(ui.overviewHideCompleted:GetChecked())
+    ui.overviewTabs[3].scripts.OnClick()
+    eq(#ui.OverviewList(), 1)
+    ui.overviewTabs[1].scripts.OnClick()
+    ui.overviewHideCompleted:SetChecked(false)
+    ui.overviewHideCompleted.scripts.OnClick(ui.overviewHideCompleted)
+    eq(#ui.OverviewList(), 10)
+    eq(KronikaAzerothPreferences.hideCompletedOverview, false)
+    KronikaAzerothPreferences.hideCompletedOverview = savedPrefs
+end)
+
+test("companion catalog handles duplicate catches, unknown APIs, item search and optional purchases", function()
+    local saved = C_PetJournal
+    local rows, counts = KH.Companions.List(true, false, "")
+    eq(#rows, 122)
+    eq(counts.total, 122); eq(counts.ready, false)
+    eq(#KH.Companions.List(true, true, ""), 0)
+    local species = {a = 5121, b = 5121, paid = 5138, future = 6000}
+    C_PetJournal = {
+        GetOwnedPetIDs = function() return {"a", "b", "paid", "future"} end,
+        GetPetInfoTableByPetID = function(id)
+            return {speciesID = species[id], name = id == "future" and "Brand New Pet" or nil}
+        end,
+    }
+    rows, counts = KH.Companions.List(true, false, "")
+    eq(#rows, 123); eq(counts.owned, 3); eq(counts.ready, true)
+    rows, counts = KH.Companions.List(false, true, "")
+    eq(counts.total, 114); eq(counts.owned, 2); eq(#rows, 112)
+    eq(#KH.Companions.List(false, false, "Azurky"), 0)
+    eq(#KH.Companions.List(false, false, "Shadowgale Squirrel"), 0)
+    eq(#KH.Companions.List(false, false, "Musical Gustjumper"), 1)
+    eq(#KH.Companions.List(false, false, "Bronze Whelpling"), 1)
+    eq(KH.Companions.List(true, false, " 277508 ")[1].status, "owned")
+    eq(KH.Companions.List(true, false, "284176")[1].id, 5172)
+    eq(KH.Companions.List(true, false, "JEREMIAH PAYSON")[1].kind, "vendor")
+    eq(#KH.Companions.List(true, false, "["), 0)
+    for _, entry in ipairs(rows) do assert(entry.status == "missing") end
+    eq(C_PetJournal.GetOwnedPetIDs()[1], "a")
+    C_PetJournal = saved
+end)
+
+test("pet slash command, saved purchase filter, pet cards, and journal events work together", function()
+    local savedJournal, savedView = C_PetJournal, KH.settings.view
+    local savedPref = KronikaAzerothPreferences.showPaidCompanions
+    local ui, found = KH.UI, false
+    C_PetJournal = {
+        GetOwnedPetIDs = function() return found and {"pup"} or {} end,
+        GetPetInfoTableByPetID = function() return {speciesID = 5121, name = "Prairie Wolf Pup"} end,
+    }
+    addonSlash("pets")
+    eq(KH.settings.view, "companions"); eq(ui.petPanel.shown, true)
+    eq(ui.petProgress.text, "Zebrane 0 / 122")
+    ui.petShowPaid:SetChecked(false)
+    ui.petShowPaid.scripts.OnClick(ui.petShowPaid)
+    eq(ui.petProgress.text, "Zebrane 0 / 113")
+    eq(KronikaAzerothPreferences.showPaidCompanions, false)
+    ui.petSearch:SetText("277508"); ui.petSearch.scripts.OnTextChanged(ui.petSearch, true)
+    eq(ui.petRows[1].entry.id, 5121)
+    ui.petRows[1].scripts.OnClick(ui.petRows[1])
+    eq(ui.questCard.TitleText.text, "Prairie Wolf Pup")
+    assert(ui.questCard.copyText:find("Mayhoa Skyhoof", 1, true))
+    assert(ui.questCard.actions[1].text:find("64.9, 38.6", 1, true))
+    found = true
+    event("PET_JOURNAL_LIST_UPDATE")
+    eq(ui.petProgress.text, "Zebrane 1 / 113")
+    assert(ui.questCard.meta.text:find("Zebrany", 1, true))
+    ui.questCard:Hide()
+    ui.petSearch:SetText("")
+    KronikaAzerothPreferences.showPaidCompanions = savedPref
+    C_PetJournal = savedJournal
+    ui.ShowView(savedView)
+end)
+
 test("main tabs share their expanded height, pager position and list typography",function()
     local ui=KH.UI
     KH.settings.expanded=false;ui.filter="ready";ui.searchText="123";ui.page=2
@@ -1224,14 +1315,14 @@ test("main tabs share their expanded height, pager position and list typography"
     ui.ShowView("overall");eq(ui.zonePanel.shown,false);eq(ui.overallPanel.shown,true)
     local height, pager = ui.frame.height, bounds(ui.overviewPrev, ui.frame)
     eq(height,786);eq(KH.settings.expanded,true);eq(ui.details.shown,false)
-    local panels = {{"quests", ui.questPrev}, {"books", ui.bookPrev}, {"zone", ui.prev}}
+    local panels = {{"quests", ui.questPrev}, {"books", ui.bookPrev}, {"companions", ui.petPrev}, {"zone", ui.prev}}
     for _, pair in ipairs(panels) do
         ui.ShowView(pair[1]);eq(ui.frame.height,height)
         local position = bounds(pair[2], ui.frame)
         eq(position.y, pager.y);eq(position.x, pager.x)
     end
     local lists = {{ui.rows, "state", ui.prev}, {ui.overviewRows, "count", ui.overviewPrev},
-        {ui.questRows, "state", ui.questPrev}, {ui.bookRows, "status", ui.bookPrev}}
+        {ui.questRows, "state", ui.questPrev}, {ui.bookRows, "status", ui.bookPrev}, {ui.petRows, "status", ui.petPrev}}
     local fontPath, titleSize, titleFlags = ui.overviewRows[1].name:GetFont()
     local _, detailSize, detailFlags = ui.overviewRows[1].count:GetFont()
     eq(titleSize, 10);eq(detailSize, 11)
@@ -1300,7 +1391,7 @@ test("current zone shortcut switches from another panel and restores automatic t
     KH.Refresh()
 end)
 
-test("header shortcut, four tabs, and book controls fit without overlap", function()
+test("header shortcut, five tabs, and book controls fit without overlap", function()
     local ui = KH.UI
     local oldView = KH.settings.view
     ui.ShowView("books")
@@ -1328,9 +1419,9 @@ test("header shortcut, four tabs, and book controls fit without overlap", functi
     assert(pin.texture:find("Media\\Icons.tga", 1, true))
     for i, tab in ipairs(ui.viewTabs) do
         eq(tab.icon.texture, pin.texture)
-        eq(tab.icon.uv[3], 2 / 128)
-        assert(not cells[tab.icon.uv[1]])
-        cells[tab.icon.uv[1]] = true
+        local cell = tab.icon.uv[1] .. ":" .. tab.icon.uv[3]
+        assert(not cells[cell])
+        cells[cell] = true
         assert(i == 4 and tab.icon.vertexColor[1] > .9 or i ~= 4 and tab.icon.vertexColor[1] < .8)
     end
     assert(pin.uv[3] > ui.viewTabs[1].icon.uv[3])

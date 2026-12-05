@@ -10,13 +10,21 @@ Track quests and plan dungeon runs in **World of Warcraft: Forever**. Open the a
 
 Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `KronikaHordy` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.15.0-beta.1**. See the [addon guide](addon/KronikaHordy/README.md) for details.
 
-The map icon in the header jumps to your current zone from any view. The **Progress** tab covers your character, and **Missing** lists unfinished quests across zones. The bracketed number on a quest row and card is the quest’s level.
+The map icon in the header jumps to your current zone from any view. The **Progress** tab covers your character, and **Missing** lists unfinished quests across zones. Enable **Hide completed** to hide 100% categories in Progress. The bracketed number on a quest row and card is the quest’s level.
 
 ## Library books
 
 Open **Books** or **`/aqc books`** for the Forever library catalog. Search by title or item ID and filter the results to missing books or your current zone. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. Use the map controls to show missing books or all known locations. Clicking a map icon opens the book card. TomTom is optional. The disputed Feralas location is labelled on its card.
 
 The catalog adapts location data from [Librarian Books Forever](https://www.curseforge.com/wow/addons/librarian-forever/files/9944606) by Nacho Roca. The package includes its [MIT notice](addon/KronikaHordy/Licenses/Librarian-MIT.txt).
+
+## Companion pets
+
+Open **Pets** or **`/aqc pets`** to browse the 122 companion species recorded in the Forever 1.60.1.71309 client. The list reads your account collection from the game journal. Search by pet, source, species ID or teaching item ID. Pet cards give acquisition steps where known and offer a map point where one has been verified. Entries with unconfirmed sources remain searchable.
+
+Clear **Show paid pets** to remove pets tied to a paid pack, collector’s edition, special subscription or paid zone access from the list and collection counter. Pets you can buy with in-game gold stay in the list. Both this setting and **Hide completed** are remembered across characters.
+
+Species data comes from [Forever’s BattlePetSpecies table](https://wago.tools/db2/BattlePetSpecies/csv?build=1.60.1.71309) and names are cross-checked against [Forever Codex](https://forever-codex.com/collections/pets/). Acquisition notes use [Forever item and companion records](https://www.wowhead.com/forever/guide/collections/pets-locations-sources), [live vendor observations](https://wowfah.com/items/miscellaneous/pet) from Efficient Games (CC BY 4.0), [Blizzard’s edition details](https://worldofwarcraft.blizzard.com/en-us/forever/) and its [subscription reward announcement](https://worldofwarcraft.blizzard.com/en-gb/news/24310658/unlock-a-year-of-world-of-warcraft-and-get-bonus-treasures).
 
 ## Report a bug
 

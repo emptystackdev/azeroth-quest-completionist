@@ -23,7 +23,8 @@ local CARD_TITLE_SIZE, CARD_META_SIZE = 28, 14
 local QUEST_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml"
 local ADDON_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=addon-report.yml"
 local filters = {{"remaining", "quest.remaining"}, {"ready", "quest.ready_filter"}, {"done", "quest.done_filter"}, {"extra", "quest.outside_progress"}, {"all", "quest.all"}}
-local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}, {"books", "books.title"}}
+local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}, {"books", "books.title"}, {"companions", "pets.tab"}}
+local viewWidths = {72, 86, 81, 79, 70}
 local viewLabel = {}
 for _, view in ipairs(views) do viewLabel[view[1]] = view[2] end
 local bookFilters = {{"all", "quest.all"}, {"missing", "books.only_missing"}, {"zone", "books.current_zone"}}
@@ -201,14 +202,31 @@ local function selectionMarker(b)
     b.selected = Skin.Selected(b)
 end
 
+local function preferenceCheck(parent, text, x, y, width, changed)
+    local checkbox = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    checkbox:SetSize(22, 22)
+    checkbox:SetPoint("TOPLEFT", x, y)
+    local caption = button(parent, text, x + 23, y, width, function()
+        local checked = not checkbox:GetChecked()
+        checkbox:SetChecked(checked)
+        changed(checked)
+    end, "action", 11)
+    caption:SetHeight(22)
+    caption.caption:SetJustifyH("LEFT")
+    checkbox:SetScript("OnClick", function(self) changed(self:GetChecked() == true) end)
+    return checkbox
+end
+
 local function knownPercent(s)
     return s and (s.unknown or 0) == 0 and s.percent or nil
 end
 
 function UI.OverviewList()
     local list, query = {}, string.lower(UI.overviewQuery or "")
+    local hideCompleted = KronikaAzerothPreferences.hideCompletedOverview == true
     for _, s in ipairs(UI.overallSummary and UI.overallSummary.zones or {}) do
         if s.category == (UI.overviewGroup or "world")
+            and (not hideCompleted or knownPercent(s) ~= 100)
             and (query == "" or string.find(string.lower(s.zoneName), query, 1, true)
                 or string.find(tostring(s.zoneID), query, 1, true)) then
             table.insert(list, s)
@@ -232,8 +250,9 @@ function UI.ShowView(view)
     if UI.overviewSearch then UI.overviewSearch:ClearFocus() end
     if UI.questSearch then UI.questSearch:ClearFocus() end
     if UI.bookSearch then UI.bookSearch:ClearFocus() end
+    if UI.petSearch then UI.petSearch:ClearFocus() end
     if UI.questCard and UI.questCard:IsShown() and not UI.questCard.afterDismiss then UI.questCard:Hide() end
-    UI.Layout(); UI.Render(); UI.RenderOverall(); UI.RenderBookList()
+    UI.Layout(); UI.Render(); UI.RenderOverall(); UI.RenderBookList(); UI.RenderCompanionList()
 end
 
 function UI.OpenCurrentZone()
@@ -262,6 +281,11 @@ end
 function UI.CreateOverviewList()
     local f = UI.overallPanel
     UI.worldLore = button(f, L("lore.zones"), INSET + 155, -246, 112, function() UI.OpenWorldLore() end)
+    UI.overviewHideCompleted = preferenceCheck(f, L("overview.hide_completed"), INSET + 272, -248, 102, function(checked)
+        KronikaAzerothPreferences.hideCompletedOverview = checked
+        UI.overviewPage = 1
+        UI.RenderOverview()
+    end)
     Skin.Divider(f, INSET, -282, CONTENT_WIDTH)
     UI.overviewTabs = {}
     for i, spec in ipairs(overviewGroups) do
@@ -317,6 +341,8 @@ end
 
 function UI.RenderOverview()
     if not UI.overviewRows then return end
+    local hideCompleted = KronikaAzerothPreferences.hideCompletedOverview == true
+    UI.overviewHideCompleted:SetChecked(hideCompleted)
     local list = UI.OverviewList()
     local pages = math.max(1, math.ceil(#list / OVERVIEW_ROWS))
     UI.overviewPage = math.max(1, math.min(UI.overviewPage or 1, pages))
@@ -346,7 +372,7 @@ function UI.RenderOverview()
     UI.overviewEmpty:SetText(UI.loading and L("loading.data") or UI.overallMessage
         or not UI.overallSummary and (UI.overallLoading and L("loading.first_progress") or L("loading.waiting_sentence"))
         or UI.overviewQuery and UI.overviewQuery ~= "" and L("search.no_matches")
-        or L("overview.empty"))
+        or L(hideCompleted and "overview.empty_filtered" or "overview.empty"))
     UI.overviewFoot:SetText(UI.overviewGroup == "dungeons" and L("overview.dungeon_scope")
         or UI.overviewGroup == "other" and L("overview.other_scope")
         or L("overview.world_scope"))
@@ -549,16 +575,19 @@ function UI.Create()
     local body = CreateFrame("Frame", nil, f)
     body:SetPoint("TOPLEFT", 0, -HEADER_EXTRA); body:SetPoint("BOTTOMRIGHT", 0, 0)
     UI.viewTabs = {}
+    local tabX = INSET
     for i, spec in ipairs(views) do
-        local b = button(body, L(spec[2]), INSET + (i - 1) * 97, -80, 93,
+        local b = button(body, L(spec[2]), tabX, -80, viewWidths[i],
             function() UI.ShowView(spec[1]) end, "tab", 13)
         buttonIcon(b, spec[1])
         selectionMarker(b); UI.viewTabs[i] = b
+        tabX = tabX + viewWidths[i]
     end
     UI.zonePanel = CreateFrame("Frame", nil, body); UI.zonePanel:SetAllPoints()
     UI.overallPanel = CreateFrame("Frame", nil, body); UI.overallPanel:SetAllPoints()
     UI.questPanel = CreateFrame("Frame", nil, body); UI.questPanel:SetAllPoints()
     UI.bookPanel = CreateFrame("Frame", nil, body); UI.bookPanel:SetAllPoints()
+    UI.petPanel = CreateFrame("Frame", nil, body); UI.petPanel:SetAllPoints()
     local z, o = UI.zonePanel, UI.overallPanel
     UI.zoneHeading = label(z, "GameFontNormal", INSET, -121, 68)
     UI.zoneHeading:SetText(L("zone.label"))
@@ -612,6 +641,7 @@ function UI.Create()
     UI.CreateOverviewList()
     UI.CreateQuestList()
     UI.CreateBookList()
+    UI.CreateCompanionList()
     UI.RenderOverall()
     UI.expand = button(z, L("quest.show_list"), INSET, -246, 70, function()
         KH.settings.expanded = not KH.settings.expanded; UI.Layout(); UI.Render()
@@ -652,7 +682,7 @@ function UI.Create()
     UI.filter, UI.page = "remaining", 1
     UI.Layout()
     UI.Render()
-    UI.RenderBookList()
+    UI.RenderBookList(); UI.RenderCompanionList()
     if KH.settings.visible then f:Show() else f:Hide() end
     return f
 end
@@ -662,11 +692,11 @@ function UI.Layout()
     local expanded = KH.settings.expanded and not UI.loading
     local view = KH.settings.view
     local zone, overall, quests = view == "zone", view == "overall", view == "quests"
-    local books = view == "books"
+    local books, pets = view == "books", view == "companions"
     UI.frame:SetHeight(KH.settings.expanded and FULL_HEIGHT or COMPACT_HEIGHT)
     UI.zonePanel:SetShown(zone); UI.overallPanel:SetShown(overall); UI.questPanel:SetShown(quests)
-    UI.bookPanel:SetShown(books)
-    UI.lock:SetShown(not books); UI.refresh:SetShown(not books)
+    UI.bookPanel:SetShown(books); UI.petPanel:SetShown(pets)
+    UI.lock:SetShown(not books and not pets); UI.refresh:SetShown(not books and not pets)
     UI.details:SetShown(expanded and zone)
     for i, b in ipairs(UI.viewTabs) do
         local selected = views[i][1] == view
@@ -961,7 +991,7 @@ local function showCard(title, subtitle, sections, previous, page, quest)
     local f = UI.questCard or createQuestCard()
     UI.questCard = f
     f:SetFrameStrata("DIALOG")
-    f.refreshLibrary = nil
+    f.refreshLibrary, f.companionEntry = nil, nil
     if UI.textWindow then UI.textWindow:Hide() end
     f:SetScale(math.min(KH.settings.scale, (UIParent:GetWidth() - 24) / CARD_WIDTH,
         (UIParent:GetHeight() - 24) / CARD_HEIGHT))
@@ -1652,6 +1682,28 @@ function UI.OpenBook(book, previous)
     UI.questCard.refreshLibrary = function() UI.OpenBook(book, previous) end
 end
 
+local function collectionRow(panel, y, icon, open, onHover)
+    local row = CreateFrame("Button", nil, panel)
+    row:SetSize(CONTENT_WIDTH, 33)
+    row:SetPoint("TOPLEFT", INSET, y)
+    Skin.ListRow(row)
+    row.icon = rowIcon(row, icon, 18, 6)
+    row.name = listLabel(row, 29, -1, CONTENT_WIDTH - 51)
+    row.status = listLabel(row, 29, -17, CONTENT_WIDTH - 51, true)
+    local chevron = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 16, -5, 12)
+    chevron:SetFont(FONT_PATH, 17, ""); chevron:SetText("›")
+    row:SetScript("OnEnter", function(self)
+        if self.entry then tip(self, self.entry.name, onHover(self.entry)) end
+    end)
+    row:SetScript("OnLeave", UI.HideTooltip)
+    row:SetScript("OnClick", function(self)
+        if not self.entry then return end
+        UI.HideTooltip()
+        open(self.entry)
+    end)
+    return row
+end
+
 function UI.CreateBookList()
     local panel = UI.bookPanel
     UI.bookFilter, UI.bookPage = "all", 1
@@ -1701,27 +1753,12 @@ function UI.CreateBookList()
 
     UI.bookRows = {}
     for i = 1, BOOK_ROWS do
-        local row = CreateFrame("Button", nil, panel)
-        row:SetSize(CONTENT_WIDTH, 33)
-        row:SetPoint("TOPLEFT", INSET, -271 - (i - 1) * 33)
-        Skin.ListRow(row)
-        row.icon = rowIcon(row, "books", 18, 6)
-        row.name = listLabel(row, 29, -1, CONTENT_WIDTH - 51)
-        row.status = listLabel(row, 29, -17, CONTENT_WIDTH - 51, true)
-        local chevron = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 16, -5, 12)
-        chevron:SetFont(FONT_PATH, 17, ""); chevron:SetText("›")
-        row:SetScript("OnEnter", function(self)
-            local entry = self.entry
-            if entry then tip(self, entry.name, {entry.zone, L("books.status." .. entry.status)}) end
-        end)
-        row:SetScript("OnLeave", UI.HideTooltip)
-        row:SetScript("OnClick", function(self)
-            if not self.entry then return end
+        UI.bookRows[i] = collectionRow(panel, -271 - (i - 1) * 33, "books", function(entry)
             UI.bookSearch:ClearFocus()
-            UI.HideTooltip()
-            UI.OpenBook(self.entry.book, function() UI.questCard:Hide() end)
+            UI.OpenBook(entry.book)
+        end, function(entry)
+            return {entry.zone, L("books.status." .. entry.status)}
         end)
-        UI.bookRows[i] = row
     end
 
     UI.bookEmpty = label(panel, "GameFontHighlight", INSET, -281, CONTENT_WIDTH)
@@ -1785,6 +1822,137 @@ function UI.RefreshLibrary()
     UI.RenderBookList()
     local card = UI.questCard
     if card and card:IsShown() and card.refreshLibrary then card.refreshLibrary() end
+end
+
+local function companionMeta(entry)
+    return L("pets.kind." .. entry.kind) .. "  ·  " .. L("pets.status." .. entry.status)
+end
+
+function UI.OpenCompanion(entry)
+    local sections = {}
+    local point = entry.point
+    local actions = point and waypointActions({point}, point.title .. " · " .. bookLocation(point), true)
+    addSection(sections, L("pets.obtain"), KH.Companions.SourceText(entry), actions)
+    if entry.item then
+        local itemName = KH.Companions.ItemName(entry.item)
+        addSection(sections, L("pets.item"), itemName and (itemName .. "  ·  #" .. entry.item) or "#" .. entry.item)
+    end
+    showCard(entry.name, companionMeta(entry) .. "  ·  #" .. entry.id, sections, function() UI.questCard:Hide() end)
+    UI.questCard.companionEntry = entry
+end
+
+function UI.CreateCompanionList()
+    local panel = UI.petPanel
+    UI.petPage = 1
+    local heading = label(panel, "GameFontNormal", INSET, -122, CONTENT_WIDTH)
+    heading:SetText(L("pets.title"))
+    UI.petBar = CreateFrame("StatusBar", nil, panel)
+    UI.petBar:SetSize(CONTENT_WIDTH, 18)
+    UI.petBar:SetPoint("TOPLEFT", INSET, -148)
+    Skin.Bar(UI.petBar)
+    UI.petBar:SetMinMaxValues(0, 1)
+    UI.petProgress = UI.petBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    polishFont(UI.petProgress)
+    UI.petProgress:SetPoint("CENTER")
+
+    UI.petShowPaid = preferenceCheck(panel, L("pets.include_paid"), INSET, -175, 167, function(checked)
+        KronikaAzerothPreferences.showPaidCompanions = checked
+        UI.petPage = 1
+        UI.RenderCompanionList()
+    end)
+    UI.petMissing = preferenceCheck(panel, L("pets.only_missing"), INSET + 209, -175, 149, function(checked)
+        UI.petOnlyMissing = checked
+        UI.petPage = 1
+        UI.RenderCompanionList()
+    end)
+    UI.petSourceCount = label(panel, "GameFontDisableSmall", INSET + 6, -209, CONTENT_WIDTH - 12)
+    local searchHint = L("pets.search")
+    UI.petSearch = edit(panel, INSET + 6, -237, CONTENT_WIDTH - 12, searchHint, function()
+        UI.petPage = 1
+        UI.RenderCompanionList()
+    end)
+    UI.petSearchHint = label(UI.petSearch, "GameFontDisableSmall", 8, -4, CONTENT_WIDTH - 28)
+    UI.petSearchHint:SetWordWrap(false)
+    UI.petSearchHint:SetText(searchHint)
+
+    UI.petRows = {}
+    for i = 1, BOOK_ROWS do
+        UI.petRows[i] = collectionRow(panel, -266 - (i - 1) * 33, "companions", function(entry)
+            UI.petSearch:ClearFocus()
+            UI.OpenCompanion(entry)
+        end, function(entry)
+            return {companionMeta(entry), KH.Companions.SourceText(entry)}
+        end)
+    end
+    UI.petEmpty = label(panel, "GameFontHighlight", INSET, -270, CONTENT_WIDTH)
+    UI.petPrev, UI.petNext, UI.petPages = mainPager(panel, PAGER_TOP, function()
+        UI.petPage = UI.petPage - 1
+        UI.RenderCompanionList()
+    end, function()
+        UI.petPage = UI.petPage + 1
+        UI.RenderCompanionList()
+    end)
+end
+
+function UI.RenderCompanionList()
+    if not UI.petRows or KH.settings.view ~= "companions" then return end
+    local showPaid = KronikaAzerothPreferences.showPaidCompanions ~= false
+    local query = UI.petSearch:GetText() or ""
+    local rows, counts = KH.Companions.List(showPaid, UI.petOnlyMissing, query)
+    UI.petShowPaid:SetChecked(showPaid)
+    UI.petMissing:SetChecked(UI.petOnlyMissing == true)
+    UI.petSearchHint:SetShown(query == "")
+    UI.petProgress:SetText(counts.ready and L("pets.progress", counts.owned, counts.total) or L("pets.reading_collection", counts.total))
+    UI.petBar:SetValue(counts.ready and counts.total > 0 and counts.owned / counts.total or 0)
+    Skin.Progress(UI.petBar, counts.ready and counts.owned == counts.total)
+    UI.petSourceCount:SetText(L("pets.unknown_count", counts.unknownSource))
+    UI.petSourceCount:SetShown(counts.unknownSource > 0)
+
+    local pages = math.max(1, math.ceil(#rows / BOOK_ROWS))
+    UI.petPage = math.max(1, math.min(UI.petPage, pages))
+    local offset = (UI.petPage - 1) * BOOK_ROWS
+    UI.petPrev:SetEnabled(UI.petPage > 1)
+    UI.petNext:SetEnabled(UI.petPage < pages)
+    UI.petPages:SetText(L("pagination.range", #rows > 0 and offset + 1 or 0, math.min(offset + BOOK_ROWS, #rows), #rows))
+    local emptyMessage = UI.petOnlyMissing and not counts.ready and "pets.waiting"
+        or query:find("%S") and "search.no_matches" or "pets.empty"
+    UI.petEmpty:SetText(L(emptyMessage))
+    UI.petEmpty:SetShown(#rows == 0)
+    for i, row in ipairs(UI.petRows) do
+        local entry = rows[offset + i]
+        row.entry = entry
+        row:SetShown(entry ~= nil)
+        if entry then
+            if entry.icon then
+                row.icon:SetTexture(entry.icon)
+                row.icon:SetTexCoord(0, 1, 0, 1)
+                row.icon:SetVertexColor(1, 1, 1)
+            else
+                Skin.SetIcon(row.icon, "companions")
+            end
+            row.name:SetText(entry.status == "owned" and "|cff73cf73" .. entry.name .. "|r" or entry.name)
+            row.status:SetText(companionMeta(entry))
+        end
+    end
+end
+
+function UI.ShowCompanions()
+    KH.settings.visible = true
+    UI.frame:Show()
+    UI.ShowView("companions")
+end
+
+function UI.RefreshCompanions()
+    UI.RenderCompanionList()
+    local card = UI.questCard
+    if not (card and card:IsShown() and card.companionEntry) then return end
+    local rows = KH.Companions.List(true, false, tostring(card.companionEntry.id))
+    for _, entry in ipairs(rows) do
+        if entry.id == card.companionEntry.id and entry.status ~= card.companionEntry.status then
+            UI.OpenCompanion(entry)
+            break
+        end
+    end
 end
 
 function UI.OpenWorldLore()
