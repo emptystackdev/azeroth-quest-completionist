@@ -1,0 +1,192 @@
+local addonName, KH = ...
+local L = KH.Locale.Text
+local eventFrame = CreateFrame("Frame")
+local pending, queued, started = false, false, false
+local overallQueued, overallRunning, overallDirty = false, false, false
+local overallSignature, lastOverallAt
+
+function KH.QueueOverallRefresh(force)
+    if not started or not KH.settings.visible then overallDirty = true; return end
+    if overallRunning then overallDirty = true; return end
+    if overallQueued then return end
+    overallQueued = true
+    local delay = force and 0 or math.max(.8, lastOverallAt and 3 - (GetTime() - lastOverallAt) or 0)
+    C_Timer.After(delay, function()
+        overallQueued = false
+        if not KH.settings.visible then overallDirty = true; return end
+        if InCombatLockdown() then overallDirty = true; pending = true; return end
+        local ready, err = KH.Adapter.Ready()
+        if not ready then KH.UI.UpdateOverall(nil, err); return end
+        overallRunning, overallDirty = true, false
+        KH.UI.SetOverallLoading()
+        local function complete(summary, message)
+            overallRunning = false
+            if message == "combat" then
+                overallDirty, pending = true, true
+                local waitingMessage = not KH.UI.overallSummary and L("loading.after_combat") or nil
+                KH.UI.UpdateOverall(KH.UI.overallSummary, waitingMessage)
+                return
+            end
+            lastOverallAt = GetTime()
+            if summary and (summary.ultraCompletionist == true) ~= (KronikaAzerothPreferences.ultraCompletionist == true) then
+                KH.QueueOverallRefresh(true)
+                return
+            elseif summary then KH.UI.UpdateOverall(summary)
+            else
+                KH.lastError = tostring(message)
+                KH.UI.UpdateOverall(nil, L("loading.read_error_debug"))
+            end
+            if overallDirty then KH.QueueOverallRefresh() end
+        end
+        local ok, message = pcall(KH.Adapter.ScanOverallAsync, complete)
+        if not ok then complete(nil, tostring(message)) end
+    end)
+end
+
+function KH.Refresh(forceOverall)
+    if not started then return end
+    if InCombatLockdown() then
+        pending = true
+        if not KH.UI.zoneReady then KH.UI.SetLoading(L("loading.first_after_combat")) end
+        return
+    end
+    local ready, err, state = KH.Adapter.Ready()
+    if not ready then
+        if state == "loading" then KH.UI.SetLoading(err) else KH.UI.Error(err) end
+        KH.UI.UpdateOverall(nil, err)
+        return
+    end
+    local readOK, snapshot = pcall(KH.Adapter.Snapshot)
+    if not readOK then
+        KH.lastError = tostring(snapshot)
+        KH.UI.Error(L("loading.log_error")); return
+    end
+    if forceOverall or overallSignature ~= snapshot.signature
+        or (not overallRunning and not overallQueued and (overallDirty or not KH.UI.overallSummary)) then
+        overallSignature = snapshot.signature
+        KH.QueueOverallRefresh(forceOverall)
+    end
+    local zoneID = KH.settings.zoneID or KH.Adapter.CurrentZone()
+    if not zoneID then
+        -- A loaded database can still lack the player's current area. Allow
+        -- manual selection only after verifying the zone index is readable.
+        local map, message = KH.Adapter.Index()
+        KH.UI.Error(map and L("loading.unrecognized_zone") or message, map ~= nil)
+        return
+    end
+    local ok, summary, message = pcall(KH.Adapter.Scan, zoneID, snapshot)
+    if not ok then
+        KH.lastError = tostring(summary)
+        KH.UI.Error(L("loading.questie_error"))
+    elseif summary then KH.UI.Update(summary)
+    else KH.UI.Error(message) end
+end
+
+function KH.QueueRefresh()
+    if queued or not started then return end
+    queued = true
+    C_Timer.After(.8, function()
+        queued = false
+        if KH.settings.visible then KH.Refresh() end
+    end)
+end
+
+local function init()
+    if started then return end
+    local upgrading = type(KronikaHordySettings) == "table"
+    local prefs = type(KronikaAzerothPreferences) == "table" and KronikaAzerothPreferences or {}
+    KronikaAzerothPreferences = prefs
+    local firstRun = not KH.Locale.Set(prefs.locale)
+    if firstRun then
+        local locale = upgrading and "plPL" or (GetLocale and GetLocale() or "enUS")
+        if not KH.Locale.Set(locale) then KH.Locale.Set("enUS") end
+        if upgrading then prefs.locale = "plPL" end
+    end
+    local s = type(KronikaHordySettings) == "table" and KronikaHordySettings or {}
+    KronikaHordySettings = s
+    s.scale = type(s.scale) == "number" and math.max(.6, math.min(1.5, s.scale)) or 1
+    s.expanded = s.expanded == true; s.locked = s.locked == true
+    if s.view ~= "overall" and s.view ~= "quests" then s.view = "zone" end
+    s.visible = s.visible ~= false
+    if type(s.firstTurnIns) ~= "table" then s.firstTurnIns = {} end
+    if type(s.zoneID) ~= "number" then s.zoneID = nil end
+    local p = s.position
+    local anchors = {CENTER=true,TOP=true,BOTTOM=true,LEFT=true,RIGHT=true,TOPLEFT=true,TOPRIGHT=true,BOTTOMLEFT=true,BOTTOMRIGHT=true}
+    if type(p) ~= "table" or not anchors[p.point] or not anchors[p.relativePoint] or type(p.x) ~= "number" or type(p.y) ~= "number" then s.position = nil end
+    KH.settings = s; started = true
+    KH.UI.Create()
+    local registered = false
+    if Questie and Questie.API and type(Questie.API.RegisterOnReady) == "function" then
+        registered = pcall(Questie.API.RegisterOnReady, function()
+            KH.Refresh()
+            if type(Questie.API.RegisterForQuestUpdates) == "function" then
+                Questie.API.RegisterForQuestUpdates(function() KH.QueueRefresh() end)
+            end
+        end)
+    end
+    KH.Refresh()
+    if firstRun and not upgrading then KH.UI.OpenLanguage(KH.UI.MaybeOpenCompletionMode)
+    else KH.UI.MaybeOpenCompletionMode() end
+    if not registered then
+        local tries = 0
+        local function retry()
+            tries = tries + 1
+            if KH.Adapter.Ready() then KH.Refresh()
+            elseif tries < 30 then C_Timer.After(1, retry) end
+        end
+        C_Timer.After(1, retry)
+    end
+end
+
+-- Register commands before event subscriptions so diagnostics remain reachable
+-- even if a future client removes another event.
+SLASH_KRONIKAHORDY1 = "/aqc"
+SLASH_KRONIKAHORDY2 = "/kh"
+SLASH_KRONIKAHORDY3 = "/kronika"
+SlashCmdList.KRONIKAHORDY = function(msg)
+    if not started then init() end
+    msg = string.lower(msg or "")
+    local command, value = string.match(msg, "^(%S*)%s*(.*)$")
+    if command == "reset" then
+        KH.settings.position = nil; KH.settings.scale = 1; KH.settings.visible = true
+        KH.UI.frame:SetScale(1); KH.UI.frame:ClearAllPoints(); KH.UI.frame:SetPoint("CENTER", UIParent, "CENTER", 370, 120)
+        KH.UI.frame:Show(); KH.Refresh(); KH.UI.MaybeOpenCompletionMode()
+    elseif command == "skala" or command == "scale" then
+        local n = tonumber((value:gsub(",", ".")))
+        if n and n >= .6 and n <= 1.5 then KH.settings.scale = n; KH.UI.frame:SetScale(n)
+        else print(L("command.scale_help")) end
+    elseif command == "strefa" or command == "zone" then KH.UI.OpenZones()
+    elseif command == "auto" then KH.settings.zoneID = nil; KH.Refresh()
+    elseif command == "raport" or command == "report" then KH.UI.Report()
+    elseif command == "language" or command == "jezyk" then KH.UI.OpenLanguage()
+    elseif command == "debug" then print(KH.displayName .. " · " .. (KH.lastError or L("command.no_errors")))
+    elseif command == "help" or command == "pomoc" then
+        print(L("command.help"))
+    else
+        KH.settings.visible = not KH.UI.frame:IsShown()
+        KH.UI.frame:SetShown(KH.settings.visible)
+        if KH.settings.visible then KH.Refresh(); KH.UI.MaybeOpenCompletionMode() end
+    end
+end
+
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+    if event == "PLAYER_LOGIN" then init()
+    elseif event == "QUEST_TURNED_IN" then KH.Adapter.NoteTurnIn(...); KH.QueueRefresh()
+    elseif event == "PLAYER_REGEN_ENABLED" then if pending then pending = false; KH.QueueRefresh() end
+    elseif event == "PLAYER_LEVEL_UP" or event == "UPDATE_FACTION" or event == "SKILL_LINES_CHANGED" then
+        overallDirty = true; KH.QueueRefresh()
+    else KH.QueueRefresh() end
+end)
+eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:RegisterEvent("QUEST_TURNED_IN")
+eventFrame:RegisterEvent("QUEST_LOG_UPDATE")
+eventFrame:RegisterEvent("QUEST_ACCEPTED")
+eventFrame:RegisterEvent("QUEST_REMOVED")
+-- QUEST_QUERY_COMPLETE is obsolete; the current client rejects registration.
+-- Completed flags are reread on quest updates and when entering the world.
+eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+eventFrame:RegisterEvent("PLAYER_LEVEL_UP")
+eventFrame:RegisterEvent("UPDATE_FACTION")
+eventFrame:RegisterEvent("SKILL_LINES_CHANGED")
+eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")

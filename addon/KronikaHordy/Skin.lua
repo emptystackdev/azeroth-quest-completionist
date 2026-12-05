@@ -1,0 +1,177 @@
+local _, KH = ...
+local Skin = {}
+KH.Skin = Skin
+
+local FONT = "Interface\\AddOns\\KronikaHordy\\Fonts\\NotoSerif-Regular.ttf"
+
+local palette = {
+    ground = {.067, .053, .042},
+    inset = {.044, .035, .028},
+    row = {.119, .090, .061},
+    header = {.193, .133, .077},
+    brass = {.390, .279, .145},
+    amber = {.746, .540, .285},
+    gold = {.993, .798, .468},
+    ivory = {.962, .918, .846},
+    muted = {.747, .677, .566},
+}
+
+Skin.buttonThemes = {
+    standard = {fill = palette.row, border = palette.brass, text = palette.ivory,
+        highlight = palette.gold, disabled = palette.muted},
+    primary = {fill = {.289, .188, .088}, border = palette.amber, text = palette.ivory,
+        highlight = palette.gold, disabled = palette.muted},
+    action = {text = palette.ivory, highlight = palette.gold, disabled = palette.muted},
+    quiet = {text = palette.muted, highlight = palette.gold, disabled = palette.brass},
+    tab = {text = palette.muted, highlight = palette.gold, disabled = palette.gold},
+}
+
+local function square(parent, layer, color, alpha, sublevel)
+    local texture = parent:CreateTexture(nil, layer, nil, sublevel)
+    texture:SetColorTexture(color[1], color[2], color[3], alpha or 1)
+    return texture
+end
+
+local function blend(parent, layer, direction, first, last, sublevel)
+    local texture = square(parent, layer, first, 1, sublevel)
+    if type(texture.SetGradient) == "function" and type(CreateColor) == "function" then
+        texture:SetColorTexture(1, 1, 1, 1)
+        texture:SetGradient(direction, CreateColor(first[1], first[2], first[3], 1),
+            CreateColor(last[1], last[2], last[3], 1))
+    end
+    return texture
+end
+
+function Skin.Button(button, style)
+    local theme = Skin.buttonThemes[style or "standard"]
+    if theme and theme.fill then
+        square(button, "BACKGROUND", theme.border, 1, -2):SetAllPoints()
+        local fill = square(button, "BACKGROUND", theme.fill, 1, -1)
+        fill:SetPoint("TOPLEFT", 1, -1)
+        fill:SetPoint("BOTTOMRIGHT", -1, 1)
+    end
+    local hover = square(button, "HIGHLIGHT", palette.gold, .12)
+    hover:SetAllPoints()
+    button:SetHighlightTexture(hover)
+end
+
+function Skin.Field(field)
+    square(field, "BACKGROUND", palette.brass, 1, -2):SetAllPoints()
+    local fill = square(field, "BACKGROUND", palette.inset, 1, -1)
+    fill:SetPoint("TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", -1, 1)
+end
+
+function Skin.ListRow(row)
+    Skin.Button(row, "subtle")
+    square(row, "BACKGROUND", palette.row, .52):SetAllPoints()
+    local edge = square(row, "ARTWORK", palette.brass, .40)
+    edge:SetPoint("BOTTOMLEFT", 0, 0)
+    edge:SetPoint("BOTTOMRIGHT", 0, 0)
+    edge:SetHeight(1)
+end
+
+function Skin.Frame(name, parent, headerHeight)
+    local f = CreateFrame("Frame", name, parent)
+    headerHeight = headerHeight or 70
+    local rim = blend(f, "BACKGROUND", "VERTICAL", palette.brass, palette.amber, -4)
+    rim:SetAllPoints()
+    local bevel = square(f, "BACKGROUND", palette.inset, 1, -3)
+    bevel:SetPoint("TOPLEFT", 1, -1)
+    bevel:SetPoint("BOTTOMRIGHT", -1, 1)
+    local ground = square(f, "BACKGROUND", palette.ground, 1, -2)
+    ground:SetPoint("TOPLEFT", 3, -3)
+    ground:SetPoint("BOTTOMRIGHT", -3, 3)
+    f.headerFill = blend(f, "BACKGROUND", "HORIZONTAL", palette.header, palette.ground, -1)
+    f.headerFill:SetPoint("TOPLEFT", 3, -3)
+    f.headerFill:SetPoint("TOPRIGHT", -3, -3)
+    f.headerRule = square(f, "ARTWORK", palette.brass, .85)
+    f.headerRule:SetHeight(1)
+    Skin.HeaderHeight(f, headerHeight)
+    local trim = blend(f, "ARTWORK", "VERTICAL", palette.brass, palette.gold)
+    trim:SetPoint("TOPLEFT", 3, -11)
+    trim:SetSize(2, 37)
+    local shine = blend(f, "ARTWORK", "HORIZONTAL", palette.gold, palette.brass)
+    shine:SetPoint("TOPLEFT", 1, -1)
+    shine:SetSize(97, 1)
+
+    f.TitleText = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.TitleText:SetFont(FONT, 21, "")
+    f.TitleText:SetPoint("TOPLEFT", 36, -21)
+    f.TitleText:SetPoint("TOPRIGHT", -49, -21)
+    f.TitleText:SetJustifyH("LEFT")
+    f.TitleText:SetWordWrap(false)
+    f.TitleText:SetHeight(27)
+    f.TitleText:SetTextColor(unpack(palette.gold))
+
+    local close = CreateFrame("Button", nil, f)
+    close:SetSize(24, 24)
+    close:SetPoint("TOPRIGHT", -15, -17)
+    Skin.Button(close, "subtle")
+    local caption = close:CreateFontString(nil, "OVERLAY")
+    caption:SetFont(FONT, 18, "")
+    caption:SetPoint("CENTER")
+    caption:SetTextColor(unpack(palette.ivory))
+    caption:SetText("×")
+    close:SetScript("OnClick", function() f:Hide() end)
+    f.CloseButton = close
+    return f
+end
+
+function Skin.HeaderHeight(frame, height)
+    frame.headerFill:SetHeight(height - 3)
+    frame.headerRule:ClearAllPoints()
+    frame.headerRule:SetPoint("TOPLEFT", 3, -height)
+    frame.headerRule:SetPoint("TOPRIGHT", -3, -height)
+end
+
+function Skin.Page(page)
+    square(page, "BACKGROUND", palette.brass, .60, -2):SetAllPoints()
+    local ground = blend(page, "BACKGROUND", "VERTICAL", palette.inset, palette.ground, -1)
+    ground:SetPoint("TOPLEFT", 1, -1)
+    ground:SetPoint("BOTTOMRIGHT", -1, 1)
+end
+
+function Skin.CardAction(row)
+    square(row, "BACKGROUND", palette.row, .65, -1):SetAllPoints()
+    local rule = square(row, "ARTWORK", palette.brass, .55)
+    rule:SetPoint("BOTTOMLEFT")
+    rule:SetPoint("BOTTOMRIGHT")
+    rule:SetHeight(1)
+end
+
+function Skin.Bar(bar)
+    bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    local rim = square(bar, "BACKGROUND", palette.amber, 1, -2)
+    rim:SetPoint("TOPLEFT", -1, 1)
+    rim:SetPoint("BOTTOMRIGHT", 1, -1)
+    square(bar, "BACKGROUND", palette.inset, 1, -1):SetAllPoints()
+end
+
+function Skin.Progress(bar, complete)
+    if complete then bar:SetStatusBarColor(.251, .483, .318)
+    else bar:SetStatusBarColor(.730, .490, .200) end
+end
+
+function Skin.Divider(parent, x, y, width)
+    local line = square(parent, "ARTWORK", palette.brass, .72)
+    line:SetPoint("TOPLEFT", x, y)
+    line:SetSize(width, 1)
+    return line
+end
+
+function Skin.Label(text, font, page)
+    local heading = font == "GameFontNormal" or font == "GameFontNormalSmall"
+    local color = font == "GameFontDisableSmall" and palette.muted or heading and palette.gold or palette.ivory
+    text:SetTextColor(unpack(color))
+    text:SetShadowColor(0, 0, 0, page and 0 or .6)
+    text:SetShadowOffset(0, -1)
+end
+
+function Skin.Selected(button)
+    local mark = square(button, "OVERLAY", palette.gold)
+    mark:SetPoint("BOTTOM")
+    mark:SetWidth(30)
+    mark:SetHeight(2)
+    return mark
+end

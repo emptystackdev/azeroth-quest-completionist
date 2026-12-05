@@ -1,0 +1,2249 @@
+local count = 0
+local function test(name, fn)
+    local ok, err = pcall(fn)
+    if not ok then error("FAIL " .. name .. ": " .. tostring(err)) end
+    count = count + 1
+    print("OK " .. name)
+end
+local function eq(a, b) assert(a == b, tostring(a) .. " ~= " .. tostring(b)) end
+local KH = {}
+assert(loadfile(ADDON_PATH .. "Core.lua"))("KronikaHordy", KH)
+assert(loadfile(ADDON_PATH .. "LocaleData.lua"))("KronikaHordy", KH)
+assert(loadfile(ADDON_PATH .. "Locale.lua"))("KronikaHordy", KH)
+KronikaAzerothPreferences = {locale = "plPL", ultraCompletionist = false}
+local function quest(id, completed, reason, extra)
+    local q = {id=id, name="Quest "..id, completed=completed, reason=reason, level=20}
+    for k,v in pairs(extra or {}) do q[k]=v end
+    return q
+end
+test("active quest with false flag is in log, not completed", function()
+    local s = KH.Core.Summarize({quest(1,false,"QUEST_LOG",{active=true})})
+    eq(s.active,1); eq(s.done,0); eq(s.percent,0)
+end)
+
+test("ready quests stay unfinished until turn-in and sort before active quests",function()
+    local q=quest(2,false,"QUEST_LOG",{active=true,readyForTurnIn=true})
+    local s=KH.Core.Summarize({quest(1,false,"QUEST_LOG",{active=true}),q})
+    eq(s.ready,1);eq(s.readyAll,1);eq(s.active,1);eq(s.done,0);eq(s.percent,0);eq(s.rows[1].id,2)
+    eq(#KH.Core.Filter(s,"ready",""),1);eq(#KH.Core.Filter(s,"done",""),0)
+    q.completed=true;s=KH.Core.Summarize({q});eq(s.ready,0);eq(s.done,1);eq(s.percent,100)
+end)
+
+test("ready filter includes optional and repeated quests without inflating completion",function()
+    local s=KH.Core.Summarize({quest(1,false,"QUEST_LOG",{active=true,readyForTurnIn=true,breadcrumb=2}),
+        quest(2,true,"QUEST_LOG",{active=true,readyForTurnIn=true,repeatable=true})})
+    eq(s.readyAll,2);eq(s.ready,0);eq(s.done,0);eq(s.total,0)
+    eq(#KH.Core.Filter(s,"ready",""),2)
+end)
+
+test("objective completion without a quest in the log is not ready for turn-in",function()
+    local s=KH.Core.Summarize({quest(1,false,"AVAILABLE",{readyForTurnIn=true})})
+    eq(s.readyAll,0);eq(s.available,1)
+end)
+test("only game completion can increment completed", function()
+    local s=KH.Core.Summarize({quest(1,false,"COMPLETED"),quest(2,true,"NO_PREQUESTSINGLE")})
+    eq(s.done,1);eq(s.unknown,1);eq(s.total,2);eq(s.percent,50)
+end)
+test("breadcrumbs and repeatables do not dilute the main percentage",function()
+    local s=KH.Core.Summarize({quest(1,true,"COMPLETED"),quest(2,false,"AVAILABLE",{breadcrumb=3}),quest(3,false,"AVAILABLE",{repeatable=true})})
+    eq(s.total,1);eq(s.percent,100);eq(s.optional,1);eq(s.repeatable,1)
+end)
+test("exclusive alternative is excluded, never completed",function()
+    local s=KH.Core.Summarize({quest(1,false,"EXCLUSIVE_COMPLETED"),quest(2,true,"COMPLETED")})
+    eq(s.done,1);eq(s.excluded,1);eq(s.total,1)
+end)
+test("high level and missing requirements remain in denominator",function()
+    local s=KH.Core.Summarize({quest(1,true,"COMPLETED"),quest(2,false,"LEVEL_TOO_LOW"),quest(3,false,"NO_PREQUESTGROUP")})
+    eq(s.total,3);eq(s.blocked,2);assert(s.percent<34)
+end)
+test("failed API is unknown, never a confirmed missing quest",function()
+    local s=KH.Core.Summarize({quest(1,nil,"AVAILABLE")});eq(s.unknown,1);eq(s.available,0)
+end)
+test("unknown future Questie reason stays unknown",function()
+    eq(KH.Core.Summarize({quest(1,false,"NEW_REASON")}).unknown,1)
+end)
+test("no data is not 100 percent",function() eq(KH.Core.Summarize({}).percent,nil) end)
+test("duplicates cannot inflate totals",function()
+    local s=KH.Core.Summarize({quest(1,true,"COMPLETED"),quest(1,true,"COMPLETED")});eq(s.done,1);eq(s.total,1)
+end)
+test("filtering by ID and text is literal, with extra groups separate",function()
+    local s=KH.Core.Summarize({quest(1361,false,"AVAILABLE",{breadcrumb=1362}),quest(1362,false,"AVAILABLE")})
+    eq(#KH.Core.Filter(s,"remaining","136"),1);eq(#KH.Core.Filter(s,"extra","1361"),1)
+    eq(#KH.Core.Filter(s,"all","["),0)
+end)
+test("summary does not mutate shared data",function()
+    local q=quest(1,true,"COMPLETED");KH.Core.Summarize({q});eq(q.status,nil);eq(q.group,nil)
+end)
+
+-- Strict subset of the native widget API. In particular, EditBox has no GetStringHeight.
+local methods={}
+local widgets, named, timers = {}, {}, {}
+local function widget(kind, name)
+    local w={kind=kind,name=name,scripts={},shown=true,text="",height=0,points={}}
+    setmetatable(w,{__index=function(_,k)
+        local fn=methods[k]
+        if not fn and k:match("^[A-Z]") then error("Unmodelled widget API "..kind..":"..k) end
+        return fn
+    end})
+    table.insert(widgets,w);if name then named[name]=w end;return w
+end
+for _,name in ipairs({"SetFrameStrata","SetClampedToScreen","SetMovable","EnableMouse","RegisterForDrag","StopMovingOrSizing","StartMoving",
+    "SetStatusBarTexture","SetStatusBarColor","SetMinMaxValues","SetAllPoints","SetColorTexture","SetAutoFocus","SetMaxLetters","SetHighlightTexture",
+    "SetFontObject","SetJustifyH","SetWordWrap","SetMultiLine","SetCursorPosition","HighlightText","SetVerticalScroll","SetOwner","AddLine","UpdateScrollChildRect",
+    "SetShadowColor","SetShadowOffset","SetJustifyV","SetTextInsets"}) do
+    methods[name]=function() end
+end
+function methods:SetScript(name,fn) self.scripts[name]=fn end
+function methods:RegisterEvent(name)
+    if name == "QUEST_QUERY_COMPLETE" then error("Unknown event: " .. name) end
+    self.events=self.events or {};self.events[name]=true
+end
+function methods:SetSize(w,h)
+    local changed=self.width~=w or self.height~=h
+    self.width=w;self.height=h
+    if changed and self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self,w,h) end
+end
+function methods:SetWidth(w) self.width=w end
+function methods:GetWidth() return self.width end
+function methods:GetHeight() return self.height end
+function methods:SetHeight(h)
+    local changed=self.height~=h;self.height=h
+    if changed and self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self,self.width,h) end
+end
+function methods:SetPoint(...) local p={...};self.point=p;self.points[p[1]]=p end
+function methods:GetPoint() return unpack(self.point or {"CENTER",UIParent,"CENTER",0,0}) end
+function methods:ClearAllPoints() self.point=nil;self.points={};self.allPoints=false end
+function methods:SetTexture(path) self.texture=path end
+function methods:SetTexCoord(...) self.uv={...} end
+function methods:SetTextColor(...) self.textColor={...} end
+function methods:SetJustifyH(value) self.justifyH=value end
+function methods:SetWordWrap(value) self.wordWrap=value end
+function methods:SetSpacing(value) self.spacing=value end
+function methods:SetColorTexture(...) self.color={...} end
+function methods:SetGradient(direction, first, last) self.gradient={direction,first,last} end
+function methods:SetStatusBarColor(...) self.barColor={...} end
+function methods:SetAllPoints() self.allPoints=true end
+function methods:SetScale(s) self.scale=s end
+function methods:SetFontString(caption) self.caption=caption end
+function methods:SetText(s)
+    self.text=s
+    if self.caption then self.caption:SetText(s) end
+    if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self,false) end
+end
+function methods:GetText() return self.text end
+function methods:SetValue(v) self.value=v end
+function methods:SetEnabled(v) self.enabled=v end
+function methods:SetChecked(v) self.checked=v end
+function methods:GetChecked() return self.checked end
+function methods:SetShown(v) if v then self:Show() else self:Hide() end end
+function methods:IsShown() return self.shown end
+function methods:Show() self.shown=true end
+function methods:Hide()
+    local shown=self.shown
+    self.shown=false
+    if shown and self.scripts.OnHide then self.scripts.OnHide(self) end
+end
+function methods:ClearFocus() self.focus=false end
+function methods:SetFocus() self.focus=true end
+function methods:GetFont()
+    if self.fontObject then return self.fontObject:GetFont() end
+    return self.font or "native-font", self.fontSize or 12, self.fontFlags or ""
+end
+function methods:SetFont(path,size,flags) self.font=path;self.fontSize=size;self.fontFlags=flags;return true end
+function methods:CopyFontObject(source) self:SetFont(source:GetFont()) end
+function methods:SetFontObject(font) self.fontObject=font end
+function methods:GetNormalFontObject() return self.normalFont or GameFontNormal end
+function methods:GetHighlightFontObject() return self.highlightFont or GameFontHighlight end
+function methods:GetDisabledFontObject() return self.disabledFont or GameFontDisable end
+function methods:SetNormalFontObject(font) self.normalFont=font end
+function methods:SetHighlightFontObject(font) self.highlightFont=font end
+function methods:SetDisabledFontObject(font) self.disabledFont=font end
+function methods:ClearLines() self.tipLines=0 end
+function methods:NumLines() return self.tipLines or 0 end
+function methods:AddLine(text)
+    self.tipLines=(self.tipLines or 0)+1
+    local name=self.name.."TextLeft"..self.tipLines
+    _G[name]=widget("FontString",name);_G[name]:SetText(text)
+end
+function methods:GetNumLines() local _,n=self.text:gsub("\n","");return n+1 end
+function methods:GetStringHeight()
+    assert(self.kind=="FontString")
+    local measure=(self.fontSize or 12)*.56
+    local wrap=self.width and self.wordWrap~=false
+    local count=0
+    for line in (self.text.."\n"):gmatch("(.-)\n") do
+        count=count+(wrap and math.max(1,math.ceil(#line*measure/self.width)) or 1)
+    end
+    return count*(self.fontSize or 12)+math.max(0,count-1)*(self.spacing or 0)
+end
+function methods:SetScrollChild(child) self.child=child end
+function methods:CreateFontString(name,layer,font)
+    local w=widget("FontString",name);w.parent=self;w.layer=layer
+    w.fontSize=font and font:find("Small") and 10 or 12
+    return w
+end
+function methods:CreateTexture(name,layer,_,sublevel)
+    local w=widget("Texture",name);w.parent=self;w.layer=layer;w.sublevel=sublevel or 0;return w
+end
+function CreateFont(name) return widget("Font",name) end
+function CreateColor(...) return {...} end
+GameFontNormal=CreateFont("GameFontNormal")
+GameFontHighlight=CreateFont("GameFontHighlight")
+GameFontDisable=CreateFont("GameFontDisable")
+function CreateFrame(kind,name,parent,template)
+    local f=widget(kind,name);f.parent=parent;f.template=template
+    if template=="BasicFrameTemplateWithInset" then f.TitleText=widget("FontString");f.CloseButton=widget("Button") end
+    return f
+end
+UIParent=widget("Frame","UIParent");GameTooltip=widget("Frame","GameTooltip")
+UIParent:SetSize(1600,900)
+C_Timer={After=function(_,fn)table.insert(timers,fn)end}
+local clock=0
+function GetTime() return clock end
+local function flush() clock=clock+1;local run=timers;timers={};for _,fn in ipairs(run) do fn() end end
+local function drain() for _=1,100 do if #timers==0 then return end;flush() end;error("Timers did not settle") end
+local inCombat=false
+function InCombatLockdown() return inCombat end
+function UnitName() return "Mira", "Paprotnik" end
+function UnitNameUnmodified() return "Mira", "Paprotnik" end
+function RegionalUniqueNamesEnabled() return true end
+function GetRealmName() return "TestRealm" end
+function GetRealZoneText() return "The Barrens" end
+function IsShiftKeyDown() return false end
+function date() return "2026-11-14 22:00" end
+SlashCmdList={}
+UISpecialFrames={}
+local completedIDs={1}
+local activeIDs={[2]=true}
+local readyIDs={}
+C_QuestLog={
+    GetAllCompletedQuestIDs=function()return completedIDs end,
+    IsQuestFlaggedCompleted=function(id)for _,v in ipairs(completedIDs)do if v==id then return true end end return false end,
+    IsOnQuest=function(id)return activeIDs[id] or false end,
+    IsComplete=function(id)return readyIDs[id] or false end,
+    GetNumQuestLogEntries=function()return 2 end,
+    GetInfo=function(i)if i==1 then return {isHeader=true} else return {questID=2} end end,
+}
+C_Map={GetAreaInfo=function(id)return ({[17]="The Barrens",[14]="Durotar",[8]="Swamp of Sorrows",[33]="Stranglethorn Vale",[978]="Zul'Farrak"})[id] end,GetBestMapForUnit=function()return 1413 end}
+local data={
+    [1]={name="Done",questLevel=10},[2]={name="Active",questLevel=20},
+    [3]={name="Future",questLevel=30},[4]={name="Optional",questLevel=30,breadcrumbForQuestId=3},
+    [5]={name="Alliance only",questLevel=10,requiredRaces=1},
+    [6]={name="Another zone",questLevel=10},
+}
+local reasons={AVAILABLE=0,COMPLETED=1,QUEST_LOG=2,LEVEL_TOO_LOW=26}
+local qdb={DoableStates=reasons,
+    QueryQuestSingle=function(id,key)return data[id] and data[id][key]end,
+    IsDoableVerbose=function(id)return "test reason",true,id==1 and 1 or id==2 and 2 or id==3 and 26 or 0 end,
+    IsRepeatable=function()return false end,
+}
+local zoneMap={[17]={[1]=true,[2]=true,[3]=true,[4]=true,[5]=true},[14]={[1]=true,[6]=true}}
+local zoneDB={GetZonesWithQuests=function()return zoneMap end,GetAreaIdByName=function()return 17 end,GetParentZoneId=function()return nil end}
+zoneDB.GetUiMapIdByAreaId=function(_,id) return ({[17]=1413,[14]=1411,[8]=1435,[33]=1434,[357]=1444})[id] end
+zoneDB.GetRelevantZones=function(map)
+    -- Includes a raid, battleground and Forever dungeon to test real category semantics.
+    local lookup={[2]={[17]="The Barrens",[14]="Durotar"},[9]={[16911]="The Drowned City",[2717]="Molten Core"},
+        [10]={[2597]="Alterac Valley"},[11]={[-82]="Shaman"}}
+    local result={}
+    for category,entries in pairs(lookup) do
+        result[category]={}
+        for id,name in pairs(entries) do if map[id] then result[category][id]=name end end
+    end
+    return result
+end
+local modules={QuestieDB=qdb,ZoneDB=zoneDB,QuestiePlayer={HasRequiredRace=function(mask)return mask~=1 end,HasRequiredClass=function()return true end},QuestieJourneyUtils={}}
+QuestieLoader={ImportModule=function(_,name)return modules[name] end}
+Questie={IsForever=true,started=true,API={isReady=true,RegisterOnReady=function(fn)fn()end,RegisterForQuestUpdates=function(fn)Questie.callback=fn end}}
+assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy",KH)
+test("adapter uses live flags and class/race filtering without changing database",function()
+    local s=KH.Adapter.Scan(17);eq(s.total,3);eq(s.done,1);eq(s.active,1);eq(s.blocked,1);eq(s.optional,1)
+    assert(zoneMap[17][5]);eq(data[1].completed,nil)
+end)
+
+test("Valor weapon quests count only for Alliance despite the obsolete QuestieDB masks",function()
+    local area, grant, silvia = 10, 79362, 79363
+    local horde = {[area] = {[6] = true, [grant] = true, [silvia] = true}}
+    local alliance = {[area] = {[6] = true}}
+    local faction = "Horde"
+    local getFaction, getZones, isDoable = UnitFactionGroup, zoneDB.GetZonesWithQuests, qdb.IsDoableVerbose
+    local readItem, readNPC = qdb.QueryItemSingle, qdb.QueryNPCSingle
+    local savedCompleted = completedIDs
+    UnitFactionGroup = function(unit) eq(unit, "player"); return faction end
+    zoneDB.GetZonesWithQuests = function() return faction == "Horde" and horde or alliance end
+    data[grant] = {name = "Grant's Shield", zoneOrSort = area, requiredRaces = 162, requiredClasses = 64,
+        startedBy = {{6176}}, finishedBy = {{268, 6176}}}
+    data[silvia] = {name = "Silvia's Sword", zoneOrSort = area, requiredRaces = 162, requiredClasses = 64,
+        startedBy = {{6176}}, finishedBy = {{268, 6176}}}
+    reasons.WRONG_RACE = 99
+    qdb.IsDoableVerbose = function(id, ...)
+        if faction == "Alliance" and (id == grant or id == silvia) then return "Old race mask", true, reasons.WRONG_RACE end
+        return isDoable(id, ...)
+    end
+    qdb.QueryItemSingle = function(id, key)
+        if key == "name" then return ({[281147] = "Grant's Shield", [281145] = "Silvia's Sword"})[id] end
+    end
+    qdb.QueryNPCSingle = function(id, key)
+        if key == "name" then return ({[268] = "Sirra Von'Indi", [6176] = "Bath'rah the Windwatcher"})[id] end
+    end
+
+    local isolated = {Core = KH.Core, Locale = KH.Locale}
+    local function loadAdapter()
+        assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", isolated)
+        return isolated.Adapter
+    end
+    local function scanOverall(adapter)
+        local overall
+        adapter.ScanOverallAsync(function(summary, err) assert(not err); overall = summary end)
+        drain()
+        return overall
+    end
+
+    local adapter = loadAdapter()
+    local summary = adapter.Scan(area)
+    eq(summary.total, 1)
+    eq(#summary.rows, 1)
+    eq(scanOverall(adapter).total, 1)
+    for _, id in ipairs({grant, silvia}) do
+        local card = adapter.CardQuest(id)
+        eq(card.status, "excluded")
+        eq(card.reason, "WRONG_RACE")
+    end
+
+    faction = "Alliance"
+    completedIDs = {grant}
+    adapter = loadAdapter()
+    summary = adapter.Scan(area)
+    eq(summary.total, 3)
+    eq(summary.done, 1)
+    eq(scanOverall(adapter).total, 3)
+    eq(alliance[area][grant], nil)
+    eq(adapter.CardQuest(grant).status, "done")
+    eq(adapter.CardQuest(silvia).status, "unknown")
+    for _, id in ipairs({grant, silvia}) do
+        local details = adapter.Details(adapter.CardQuest(id))
+        eq(#details.start, 1)
+        eq(details.start[1], "Przedmiot · " .. data[id].name)
+        eq(#details.finish, 1)
+        eq(details.finish[1], "NPC · Sirra Von'Indi")
+    end
+
+    UnitFactionGroup, zoneDB.GetZonesWithQuests, qdb.IsDoableVerbose = getFaction, getZones, isDoable
+    qdb.QueryItemSingle, qdb.QueryNPCSingle = readItem, readNPC
+    data[grant], data[silvia], reasons.WRONG_RACE, completedIDs = nil, nil, nil, savedCompleted
+end)
+
+test("Drowned City appears even when Questie's zone index omits its quests",function()
+    local dungeonKH = {Core = KH.Core, Locale = KH.Locale}
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", dungeonKH)
+    local quests = {
+        [95775] = "The Drowned City", [95776] = "The Only Good Brinescale...",
+        [95789] = "Shady Saltseers", [95791] = "The Saltseer Captain", [96774] = "Ancient Gurubashi Idol",
+    }
+    for id, name in pairs(quests) do data[id] = {name = name, zoneOrSort = 0} end
+    data[95787] = {name = "Take Two With Water", requiredRaces = 1}
+    data[95788] = {name = "Magics of the Drowned City", requiredRaces = 1}
+    local source = {
+        [33] = {[1] = true, [2464] = true, [95791] = true},
+        [215] = {[6] = true},
+    }
+    local getZones = zoneDB.GetZonesWithQuests
+    zoneDB.GetZonesWithQuests = function() return source end
+    local instanceInfo = GetInstanceInfo
+    GetInstanceInfo = function() return "Localized dungeon", "party", 1, "", 5, nil, nil, 2970 end
+
+    local adapter = dungeonKH.Adapter
+    eq(adapter.CurrentZone(), 16550)
+    eq(adapter.Scan(33).total, 1)
+    eq(adapter.Scan(215).total, 1)
+    local dungeon = adapter.Scan(16550)
+    eq(dungeon.total, 5)
+    for _, row in ipairs(dungeon.rows) do eq(adapter.QuestZone(row), "The Drowned City") end
+    local overall
+    adapter.ScanOverallAsync(function(summary, err) assert(not err); overall = summary end)
+    drain()
+    eq(overall.total, 7)
+    eq(overall.zones[3].category, "dungeons")
+    eq(overall.zones[3].zoneName, "The Drowned City")
+    eq(overall.zones[3].total, 5)
+    eq(source[33][95791], true)
+    eq(source[16550], nil)
+
+    zoneDB.GetZonesWithQuests = getZones
+    GetInstanceInfo = instanceInfo
+    for id in pairs(quests) do data[id] = nil end
+    data[95787], data[95788] = nil, nil
+end)
+
+test("Shaper's Terrace objectives move to the dungeon without moving other Un'Goro quests", function()
+    local dungeonKH = {Core = KH.Core, Locale = KH.Locale}
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", dungeonKH)
+    local area, exterior, ungoro = 16667, 16985, 490
+    local questIDs = {95790, 95924, 95925, 95926, 95928, 97049}
+    local source = {[exterior] = {}, [ungoro] = {[1] = true, [95924] = true}}
+    for _, id in ipairs(questIDs) do
+        data[id] = {name = "Terrace objective " .. id, zoneOrSort = exterior}
+        source[exterior][id] = true
+    end
+    local getZones, instanceInfo = zoneDB.GetZonesWithQuests, GetInstanceInfo
+    zoneDB.GetZonesWithQuests = function() return source end
+    GetInstanceInfo = function() return "Localized dungeon", "party", 1, "", 5, nil, nil, 3001 end
+    local adapter = dungeonKH.Adapter
+    eq(adapter.CurrentZone(), area)
+    eq(adapter.Scan(ungoro).total, 1)
+    eq(adapter.Scan(exterior).total, 0)
+    eq(adapter.Scan(area).total, #questIDs)
+    local overall
+    adapter.ScanOverallAsync(function(summary, err) assert(not err); overall = summary end)
+    drain()
+    eq(overall.total, 7)
+    eq(overall.zones[2].category, "dungeons")
+    eq(adapter.QuestZone(adapter.CardQuest(95924)), "The Shaper's Terrace")
+    eq(source[ungoro][95924], true)
+    zoneDB.GetZonesWithQuests, GetInstanceInfo = getZones, instanceInfo
+    for _, id in ipairs(questIDs) do data[id] = nil end
+end)
+
+test("Krol'dok placeholder escorts are omitted unless the game records real progress", function()
+    local dungeonKH = {Core = KH.Core, Locale = KH.Locale}
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", dungeonKH)
+    local area, placeholder, playable = 16842, 95056, 94972
+    zoneMap[area] = {[placeholder] = true, [playable] = true}
+    data[placeholder] = {name = "Krol'dok No More!", zoneOrSort = area}
+    data[playable] = {name = "A Token of Vengeance", zoneOrSort = area}
+    local adapter = dungeonKH.Adapter
+    eq(adapter.Scan(area).total, 1)
+    eq(adapter.CardQuest(placeholder).status, "excluded")
+    activeIDs[placeholder] = true
+    eq(adapter.Scan(area).total, 2)
+    activeIDs[placeholder] = nil
+    data[placeholder], data[playable], zoneMap[area] = nil, nil, nil
+end)
+
+test("Riverglades includes both Gelinda quests even when Questie omits one from its zone index",function()
+    local area, clearEmOut, proofOfProfit, otherFaction = 16591, 95792, 95934, 95472
+    local source = {[area] = {[proofOfProfit] = true}}
+    local getZones, savedCompleted = zoneDB.GetZonesWithQuests, completedIDs
+    zoneDB.GetZonesWithQuests = function() return source end
+    data[clearEmOut] = {name = "Clear 'em Out", zoneOrSort = 0}
+    data[proofOfProfit] = {name = "Proof of Profit", zoneOrSort = area}
+    data[otherFaction] = {name = "Consolation Prize", requiredRaces = 1, zoneOrSort = 0}
+    completedIDs = {clearEmOut, proofOfProfit, otherFaction}
+
+    local isolated = {Core = KH.Core, Locale = KH.Locale}
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", isolated)
+    local adapter = isolated.Adapter
+    local zone = adapter.Scan(area)
+    eq(zone.total, 2)
+    eq(zone.done, 2)
+    eq(adapter.CardQuest(clearEmOut).zoneOrSort, area)
+    eq(adapter.Index()[area][otherFaction], nil)
+    eq(source[area][clearEmOut], nil)
+
+    local overall
+    adapter.ScanOverallAsync(function(summary, err) assert(not err); overall = summary end)
+    drain()
+    eq(overall.total, 2)
+    eq(overall.done, 2)
+
+    zoneDB.GetZonesWithQuests, completedIDs = getZones, savedCompleted
+    data[clearEmOut], data[proofOfProfit], data[otherFaction] = nil, nil, nil
+end)
+
+test("Partially Digested Collar counts in Shen'dralas when Questie omits its category",function()
+    local id, area = 93568, 16651
+    local source = {[area] = {[6] = true}}
+    local getZones, savedCompleted = zoneDB.GetZonesWithQuests, completedIDs
+    zoneDB.GetZonesWithQuests = function() return source end
+    data[id] = {name = "Partially Digested Collar", zoneOrSort = 0}
+
+    local isolated = {Core = KH.Core, Locale = KH.Locale, QuestLore = {[id] = {description = "Collar lore"}}}
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", isolated)
+    local adapter = isolated.Adapter
+    activeIDs[id], readyIDs[id] = true, true
+    local zone = adapter.Scan(area)
+    local ready = KH.Core.Filter(zone, "ready", tostring(id))
+    eq(zone.total, 2)
+    eq(#ready, 1)
+    eq(ready[1].zoneOrSort, area)
+    eq(adapter.CardQuest(id).zoneOrSort, area)
+    eq(adapter.QuestLoreCounts()[area], 1)
+    eq(source[area][id], nil)
+
+    activeIDs[id], readyIDs[id] = nil, nil
+    completedIDs = {id}
+    local overall
+    adapter.ScanOverallAsync(function(summary, err) assert(not err); overall = summary end)
+    drain()
+    eq(overall.total, 2)
+    eq(overall.done, 1)
+    eq(overall.zones[1].done, 1)
+
+    zoneDB.GetZonesWithQuests, completedIDs = getZones, savedCompleted
+    data[id] = nil
+end)
+
+test("Outcast Necromancers uses the Horde character's game progress despite Questie's race mask",function()
+    local id, area = 92846, 16651
+    data[id] = {name = "Outcast Necromancers", requiredRaces = 1, zoneOrSort = area}
+    local source = {[area] = {[6] = true}}
+    local getZones, isDoable = zoneDB.GetZonesWithQuests, qdb.IsDoableVerbose
+    local savedCompleted = completedIDs
+    zoneDB.GetZonesWithQuests = function() return source end
+    reasons.WRONG_RACE = 99
+    qdb.IsDoableVerbose = function(questID, ...)
+        if questID == id then return "Faction requirement", true, reasons.WRONG_RACE end
+        return isDoable(questID, ...)
+    end
+
+    local isolated = {Core = KH.Core, Locale = KH.Locale}
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", isolated)
+    local adapter = isolated.Adapter
+    local function status(filter)
+        local rows = KH.Core.Filter(adapter.Scan(area), filter, tostring(id))
+        eq(#rows, 1)
+        return rows[1].status
+    end
+    eq(status("remaining"), "unknown")
+    activeIDs[id] = true
+    eq(status("remaining"), "active")
+    readyIDs[id] = true
+    eq(status("ready"), "ready")
+    activeIDs[id], readyIDs[id] = nil, nil
+    completedIDs = {id}
+
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", isolated)
+    adapter = isolated.Adapter
+    eq(status("done"), "done")
+    local overall
+    adapter.ScanOverallAsync(function(summary, err) assert(not err); overall = summary end)
+    drain()
+    eq(overall.total, 2)
+    eq(overall.done, 1)
+    eq(overall.zones[1].zoneID, area)
+    eq(source[area][id], nil)
+
+    data[id], reasons.WRONG_RACE = nil, nil
+    completedIDs = savedCompleted
+    zoneDB.GetZonesWithQuests, qdb.IsDoableVerbose = getZones, isDoable
+end)
+
+test("missed Valik is excluded after Infiltration is turned in",function()
+    local savedCompleted = completedIDs
+    data[535] = {name="Valik",questLevel=34}
+    zoneMap[36] = {[6]=true,[535]=true}
+    completedIDs = {1,6}
+    activeIDs[533] = true
+    local before = KH.Adapter.Scan(36)
+    eq(before.total,2);eq(before.excluded,0);eq(before.percent,50)
+
+    activeIDs[533] = nil
+    completedIDs = {1,6,533}
+    local after = KH.Adapter.Scan(36)
+    eq(after.total,1);eq(after.done,1);eq(after.percent,100)
+    eq(#KH.Core.Filter(after,"remaining","535"),0)
+    local missed = KH.Core.Filter(after,"extra","535")[1]
+    eq(missed.status,"excluded");eq(missed.completed,false)
+    assert(missed.explanation:find("Infiltration",1,true))
+
+    local overall
+    KH.Adapter.ScanOverallAsync(function(summary,err)assert(not err);overall=summary end);drain()
+    eq(overall.total,4);eq(overall.excluded,1)
+
+    activeIDs[535] = true
+    eq(KH.Core.Classify(KH.Adapter.ReadQuest(535,KH.Adapter.Snapshot())),"active")
+    activeIDs[535] = nil
+    completedIDs = {1,6,533,535}
+    local finished = KH.Adapter.Scan(36)
+    eq(finished.done,2);eq(finished.total,2);eq(finished.excluded,0)
+
+    data[535], zoneMap[36], completedIDs = nil, nil, savedCompleted
+end)
+
+test("adapter distinguishes ready, unfinished and failed objective results",function()
+    for _,state in ipairs({true,1,false,0,-1}) do
+        readyIDs[2]=state
+        local q=KH.Adapter.ReadQuest(2,KH.Adapter.Snapshot())
+        eq(q.readyForTurnIn,state==true or state==1);eq(q.completed,false)
+    end
+    readyIDs[2]=nil;readyIDs[4]=true
+    eq(KH.Adapter.ReadQuest(4,KH.Adapter.Snapshot()).readyForTurnIn,false);readyIDs[4]=nil
+    local fn=C_QuestLog.IsComplete;C_QuestLog.IsComplete=function()error("API unavailable")end
+    eq(KH.Adapter.ReadQuest(2,KH.Adapter.Snapshot()).readyForTurnIn,false);C_QuestLog.IsComplete=fn
+end)
+test("turn-in event bridges API update lag",function()
+    KH.Adapter.NoteTurnIn(3);eq(KH.Adapter.Scan(17).done,2)
+end)
+test("missing completion APIs retain unknown states",function()
+    local all,flag=C_QuestLog.GetAllCompletedQuestIDs,C_QuestLog.IsQuestFlaggedCompleted
+    C_QuestLog.GetAllCompletedQuestIDs=function()error("offline")end;C_QuestLog.IsQuestFlaggedCompleted=nil
+    local q=KH.Adapter.ReadQuest(4,KH.Adapter.Snapshot());eq(q.completed,nil)
+    C_QuestLog.GetAllCompletedQuestIDs=all;C_QuestLog.IsQuestFlaggedCompleted=flag
+end)
+test("other game flavors are rejected",function()
+    Questie.IsForever=false;eq(KH.Adapter.Ready(),false);Questie.IsForever=true
+end)
+
+test("overall scan counts each quest once across all zones using the same exclusions",function()
+    local summary
+    KH.Adapter.ScanOverallAsync(function(s,err)assert(not err);summary=s end)
+    eq(summary,nil);drain()
+    eq(summary.total,4);eq(summary.done,2);eq(summary.optional,1);eq(summary.percent,50)
+    eq(KH.Adapter.Scan(17).total,3)
+end)
+
+test("overall scan yields in bounded batches and stops when combat starts",function()
+    for id=1000,1050 do data[id]={name="Batch "..id,questLevel=20};zoneMap[14][id]=true end
+    local read=KH.Adapter.ReadQuest;local calls=0
+    KH.Adapter.ReadQuest=function(...)calls=calls+1;return read(...)end
+    local result,message
+    KH.Adapter.ScanOverallAsync(function(s,err)result=s;message=err end)
+    flush();eq(calls,40);eq(result,nil);eq(message,nil)
+    inCombat=true;flush();eq(calls,40);eq(result,nil);eq(message,"combat")
+    inCombat=false;KH.Adapter.ReadQuest=read
+    for id=1000,1050 do data[id]=nil;zoneMap[14][id]=nil end
+end)
+
+test("overall scan reports database errors rather than publishing a partial percentage",function()
+    local read=KH.Adapter.ReadQuest
+    KH.Adapter.ReadQuest=function()error("database failure")end
+    local result,message
+    KH.Adapter.ScanOverallAsync(function(s,err)result=s;message=err end)
+    drain();eq(result,nil);assert(message:find("database failure",1,true))
+    KH.Adapter.ReadQuest=read
+end)
+assert(loadfile(ADDON_PATH.."Skin.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."QuestLore.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."QuestNotes.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."ZoneLore.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."QuestStories.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."Compendium.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."DungeonGuide.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."QuestProgress.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."UI.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."Main.lua"))("KronikaHordy",KH)
+test("slash commands register when obsolete quest event is rejected",function()
+    eq(SLASH_KRONIKAHORDY1,"/aqc");eq(SLASH_KRONIKAHORDY2,"/kh");eq(SLASH_KRONIKAHORDY3,"/kronika")
+    eq(type(SlashCmdList.KRONIKAHORDY),"function")
+end)
+local events
+for _,w in ipairs(widgets)do if w.events and w.events.PLAYER_LOGIN then events=w end end
+local function event(name,...) events.scripts.OnEvent(events,name,...) end
+test("login creates skinned collapsed panel and renders real snapshot",function()
+    event("PLAYER_LOGIN");eq(KH.UI.frame.height,324)
+    assert(KH.UI.progress.text:find("2 / 3",1,true));eq(KH.UI.details.shown,false)
+end)
+
+test("overall bar is independent of zone selection and updates asynchronously",function()
+    eq(KH.UI.overallSummary,nil);eq(KH.UI.overallStats.readyAll.text,"Do oddania: —");drain()
+    eq(KH.UI.zoneHeading.text,"Strefa");eq(KH.UI.overallHeading.text,"Postęp postaci")
+    eq(KH.UI.overallSummary.total,4);eq(KH.UI.overallSummary.done,2)
+    eq(KH.UI.overallBar.value,.5);assert(KH.UI.overallProgress.text:find("2 / 4",1,true))
+    for channel,color in ipairs(KH.UI.bar.barColor) do eq(KH.UI.overallBar.barColor[channel],color) end
+    eq(KH.UI.zoneStats.available.text,"Dostępne: 0");eq(KH.UI.overallStats.available.text,"Dostępne: 1")
+    KH.settings.zoneID=14;KH.Refresh();drain()
+    eq(KH.UI.summary.total,2);eq(KH.UI.overallSummary.total,4)
+    eq(KH.UI.zoneStats.activeAll.text,"W toku: 0");eq(KH.UI.overallStats.activeAll.text,"W toku: 1")
+    eq(KH.UI.listHeading.text,"Questy strefy: Durotar")
+    KH.settings.zoneID=nil;KH.Refresh();drain()
+end)
+
+test("ordinary unchanged quest log updates reuse the overall result",function()
+    local scan=KH.Adapter.ScanOverallAsync;local calls=0
+    KH.Adapter.ScanOverallAsync=function(...)calls=calls+1;return scan(...)end
+    event("QUEST_LOG_UPDATE");drain();KH.Refresh();drain();eq(calls,0)
+    KH.Adapter.ScanOverallAsync=scan
+end)
+
+test("background scan preserves every displayed overall value until the new result",function()
+    drain()
+    local ui=KH.UI
+    local text,extras,value,summary=ui.overallProgress.text,ui.overallExtras.text,ui.overallBar.value,ui.overallSummary
+    local stats={}
+    for key,label in pairs(ui.overallStats) do stats[key]=label.text end
+    table.insert(completedIDs,6)
+    KH.Refresh(true);flush()
+    eq(ui.overallLoading,true);eq(ui.overallSummary,summary)
+    for _=1,3 do
+        ui.RenderOverall()
+        eq(ui.overallProgress.text,text);eq(ui.overallExtras.text,extras);eq(ui.overallBar.value,value)
+        for key,label in pairs(ui.overallStats) do eq(label.text,stats[key]) end
+    end
+    drain()
+    eq(ui.overallSummary.done,3);eq(ui.overallBar.value,.75)
+    assert(ui.overallProgress.text:find("3 / 4",1,true));eq(ui.overallLoading,false)
+    table.remove(completedIDs);KH.Refresh(true);drain()
+end)
+
+test("initial scan and real errors remain visible while empty results refresh silently",function()
+    local ui=KH.UI
+    local saved=ui.overallSummary
+    ui.UpdateOverall(nil);ui.SetOverallLoading()
+    eq(ui.overallProgress.text,"Obliczanie…");eq(ui.overallBar.value,0)
+    ui.UpdateOverall(KH.Core.Summarize({}))
+    local text,extras=ui.overallProgress.text,ui.overallExtras.text
+    ui.SetOverallLoading()
+    eq(ui.overallProgress.text,text);eq(ui.overallExtras.text,extras)
+    ui.UpdateOverall(nil,"Błąd odczytu — /aqc debug")
+    eq(ui.overallProgress.text,"Błąd odczytu — /aqc debug");eq(ui.overallStats.activeAll.text,"W toku: —")
+    ui.UpdateOverall(saved)
+end)
+
+test("overall scan interrupted by combat is resumed by the controller after combat",function()
+    for id=1000,1050 do data[id]={name="Batch "..id,questLevel=20};zoneMap[14][id]=true end
+    local text,extras=KH.UI.overallProgress.text,KH.UI.overallExtras.text
+    KH.Refresh(true);flush();flush()
+    inCombat=true;flush();eq(KH.UI.overallMessage,nil)
+    eq(KH.UI.overallProgress.text,text);eq(KH.UI.overallExtras.text,extras)
+    inCombat=false;event("PLAYER_REGEN_ENABLED");drain()
+    eq(KH.UI.overallSummary.total,55);eq(KH.UI.overallMessage,nil)
+    for id=1000,1050 do data[id]=nil;zoneMap[14][id]=nil end
+    KH.Refresh(true);drain();eq(KH.UI.overallSummary.total,4)
+end)
+
+test("Polish font covers labels and every button state without changing game fonts",function()
+    local expected="Interface\\AddOns\\KronikaHordy\\Fonts\\NotoSerif-Regular.ttf"
+    eq(KH.UI.frame.TitleText:GetFont(),expected);eq(KH.UI.progress:GetFont(),expected)
+    eq(KH.UI.overallProgress:GetFont(),expected)
+    eq(KH.UI.rows[1].name:GetFont(),expected);eq(KH.UI.search:GetFont(),expected)
+    eq(KH.UI.expand:GetNormalFontObject():GetFont(),expected)
+    eq(KH.UI.expand:GetHighlightFontObject():GetFont(),expected)
+    eq(KH.UI.expand:GetDisabledFontObject():GetFont(),expected)
+    eq(GameFontNormal:GetFont(),"native-font");eq(GameFontHighlight:GetFont(),"native-font")
+end)
+
+test("Polish tooltip is private and does not alter the global game tooltip",function()
+    KH.UI.bar.scripts.OnEnter(KH.UI.bar)
+    assert(KH.UI.tooltip~=GameTooltip);assert(KH.UI.tooltip:NumLines()>1)
+    assert(KronikaHordyTooltipTextLeft2:GetFont():find("NotoSerif",1,true))
+    eq(GameTooltip:NumLines(),0)
+    KH.UI.bar.scripts.OnLeave();eq(KH.UI.tooltip.shown,false)
+end)
+test("expand, filters, pagination and search work together",function()
+    KH.UI.expand.scripts.OnClick();eq(KH.UI.frame.height,686);eq(KH.UI.details.shown,true)
+    KH.UI.tabs[3].scripts.OnClick();eq(KH.UI.filter,"done");assert(KH.UI.rows[1].quest.completed)
+    KH.UI.search.text="not a quest";KH.UI.search.scripts.OnTextChanged(KH.UI.search,true);assert(KH.UI.empty.shown)
+    KH.UI.search.text="";KH.UI.search.scripts.OnTextChanged(KH.UI.search,true)
+end)
+test("zone picker changes selection and can return to current zone",function()
+    KH.UI.OpenZones();assert(KH.UI.picker.shown)
+    KH.UI.picker.rows[1].scripts.OnClick(KH.UI.picker.rows[1]);eq(KH.settings.zoneID,14)
+    SlashCmdList.KRONIKAHORDY("auto");eq(KH.settings.zoneID,nil);eq(KH.UI.summary.zoneID,17)
+end)
+test("details and report render using valid EditBox methods",function()
+    KH.UI.QuestDetails(KH.UI.summary.rows[1])
+    assert(KH.UI.questCard.copyText:find("Co zrobić",1,true) or KH.UI.questCard.copyText:find("Cel zadania",1,true))
+    KH.UI.Report();assert(KH.UI.textWindow.box.text:find("The Barrens",1,true));assert(KH.UI.textWindow.box.height>=330)
+    assert(KH.UI.textWindow.box:GetFont():find("NotoSerif",1,true))
+    assert(KH.UI.textWindow.TitleText:GetFont():find("NotoSerif",1,true))
+end)
+
+test("the header shows the full character name while zone reports omit identifying details",function()
+    local original=UnitNameUnmodified
+    eq(KH.UI.frame.TitleText.text,"Azeroth Quest Completionist")
+    eq(KH.UI.character.text,"Mira Paprotnik")
+    KH.UI.Report();assert(not KH.UI.textWindow.box.text:find("Mira Paprotnik",1,true))
+    assert(not KH.UI.textWindow.box.text:find("TestRealm",1,true))
+    assert(KH.UI.textWindow.box.text:find("Azeroth Quest Completionist",1,true))
+    UnitNameUnmodified=function()return "Aldona","Brzegowka" end
+    KH.UI.Render();eq(KH.UI.character.text,"Aldona Brzegowka")
+    KH.UI.Report();assert(not KH.UI.textWindow.box.text:find("Aldona Brzegowka",1,true))
+    UnitNameUnmodified=original;KH.UI.Render()
+end)
+
+test("a completed quest card opens a GitHub report without the name, realm, or raw diagnostic text", function()
+    local q = KH.Adapter.CardQuest(1)
+    eq(q.status, "done")
+    q.explanation = "Private server text for Mira Paprotnik at TestRealm"
+    local addOns = C_AddOns
+    C_AddOns = {GetAddOnMetadata = function(name, key)
+        eq(key, "Version")
+        return ({KronikaHordy = "0.13.0-beta.7", Questie = "test-questie", QuestieDB = "test-db"})[name]
+    end}
+    KH.UI.QuestDetails(q)
+    assert(KH.UI.questCard.report:IsShown())
+    KH.UI.questCard.report.scripts.OnClick()
+    local dialog = KH.UI.textWindow
+    local report = dialog.box:GetText()
+    assert(dialog:IsShown() and dialog.issueField:IsShown() and dialog.box.focus)
+    eq(dialog.issueField:GetText(), "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml")
+    for _, expected in ipairs({"(#1)", "Status: done", "WoW quest flag: true", "AQC 0.13.0-beta.7", "QuestieDB test-db"}) do
+        assert(report:find(expected, 1, true), expected)
+    end
+    assert(not report:find("Mira Paprotnik", 1, true))
+    assert(not report:find("TestRealm", 1, true))
+    assert(not report:find("Private server text", 1, true))
+    KH.UI.Report()
+    assert(not dialog.issueField:IsShown())
+    KH.UI.OpenLanguage()
+    assert(not KH.UI.questCard.report:IsShown())
+    KH.UI.questCard:Hide()
+    C_AddOns = addOns
+end)
+
+test("name fallback handles absent surnames, already joined names and realm-style naming",function()
+    local original,regional=UnitNameUnmodified,RegionalUniqueNamesEnabled
+    for _,surname in ipairs({false,""}) do
+        UnitNameUnmodified=function()return "Mira",surname or nil end
+        KH.UI.Render();eq(KH.UI.character.text,"Mira")
+    end
+    UnitNameUnmodified=function()return "Mira Paprotnik","Paprotnik" end
+    KH.UI.Render();eq(KH.UI.character.text,"Mira Paprotnik")
+    UnitNameUnmodified=nil;KH.UI.Render();eq(KH.UI.character.text,"Mira Paprotnik")
+    UnitNameUnmodified=function()return "Mira","TestRealm" end
+    RegionalUniqueNamesEnabled=function()return false end
+    KH.UI.Render();eq(KH.UI.character.text,"Mira")
+    UnitNameUnmodified,RegionalUniqueNamesEnabled=original,regional;KH.UI.Render()
+end)
+test("hide, show, scale and reset preserve per-character settings",function()
+    KH.UI.frame.CloseButton.scripts.OnClick();eq(KH.settings.visible,false)
+    SlashCmdList.KRONIKAHORDY("");eq(KH.settings.visible,true)
+    SlashCmdList.KRONIKAHORDY("skala 0,85");eq(KH.settings.scale,.85)
+    SlashCmdList.KRONIKAHORDY("reset");eq(KH.settings.scale,1);eq(KH.settings.position,nil)
+end)
+test("combat defers database refresh until leaving combat",function()
+    local old=KH.UI.summary;inCombat=true;event("QUEST_LOG_UPDATE");flush();eq(KH.UI.summary,old)
+    inCombat=false;event("PLAYER_REGEN_ENABLED");flush();assert(KH.UI.summary~=old)
+end)
+test("unavailable Questie shows recovery message without crashing",function()
+    Questie.started=false;KH.Refresh();eq(KH.UI.summary,nil);assert(KH.UI.extras.text:find("Czekam",1,true))
+    eq(KH.UI.zoneStats.available.text,"Dostępne: —");eq(KH.UI.overallStats.available.text,"Dostępne: —")
+    Questie.started=true;KH.Refresh();assert(KH.UI.summary)
+end)
+
+test("overall counters refresh when objectives become ready or incomplete without changing quest IDs",function()
+    readyIDs[2]=true;event("QUEST_LOG_UPDATE");drain()
+    eq(KH.UI.zoneStats.readyAll.text,"Do oddania: 1");eq(KH.UI.overallStats.readyAll.text,"Do oddania: 1")
+    eq(KH.UI.overallStats.activeAll.text,"W toku: 0");eq(KH.UI.overallSummary.done,2)
+    readyIDs[2]=false;event("QUEST_LOG_UPDATE");drain()
+    eq(KH.UI.zoneStats.readyAll.text,"Do oddania: 0");eq(KH.UI.overallStats.readyAll.text,"Do oddania: 0")
+    eq(KH.UI.overallStats.activeAll.text,"W toku: 1");eq(KH.UI.overallSummary.done,2)
+end)
+
+test("ready tab and counter update after objectives and then after handing in",function()
+    readyIDs[2]=true;event("QUEST_LOG_UPDATE");flush()
+    eq(KH.UI.summary.readyAll,1);eq(KH.UI.zoneStats.readyAll.text,"Do oddania: 1")
+    KH.UI.tabs[2].scripts.OnClick();eq(KH.UI.filter,"ready");eq(KH.UI.rows[1].quest.id,2)
+    KH.UI.Report();assert(KH.UI.textWindow.box.text:find("ready",1,true))
+    event("QUEST_TURNED_IN",2);flush()
+    eq(KH.UI.summary.readyAll,0);eq(KH.UI.summary.done,3);eq(KH.UI.summary.percent,100)
+    eq(KH.UI.rows[1].quest,nil)
+    drain();eq(KH.UI.overallSummary.done,3);eq(KH.UI.overallSummary.total,4);eq(KH.UI.overallBar.value,.75)
+end)
+-- Fresh addon instances exercise login before Questie is ready, rather than
+-- simulating loading on a panel that has already read the database once.
+local function freshSession(settings)
+    drain()
+    KronikaHordySettings=settings
+    local instance={}
+    local first=#widgets+1
+    local toc = READ_TEST_SOURCE(ADDON_PATH .. "KronikaHordy.toc")
+    for file in toc:gmatch("[^\r\n]+") do
+        if file:match("^[%w_]+%.lua$") then assert(loadfile(ADDON_PATH..file))("KronikaHordy",instance) end
+    end
+    local frame
+    for i=first,#widgets do
+        local w=widgets[i]
+        if w.events and w.events.PLAYER_LOGIN then frame=w end
+    end
+    return instance,function(name,...)frame.scripts.OnEvent(frame,name,...)end
+end
+
+test("profession quests follow the current character and preserve its quest history",function()
+    local entries={
+        [96873]={name="A Pain in the Neck"},
+        [96874]={name="This Is Spinal Axe"},
+        [95217]={name="The Quarry's Smith"},
+        [96875]={name="Beasts of Thunder Ridge"},
+        [99101]={name="Known profession, low skill",requiredSkill={165,200}},
+        [99102]={name="Missing profession, low level",requiredSkill={333,50}},
+        [99103]={name="Either profession rank",requiredRanks={{333,1},{165,1}}},
+        [99104]={name="Negative rank",requiredRanks={{333,-1}}},
+        [99105]={name="Questie reports missing profession"},
+    }
+    for id,record in pairs(entries) do
+        record.zoneOrSort=14
+        data[id],zoneMap[14][id]=record,true
+    end
+    local savedCompleted,savedDoable,savedHook=completedIDs,qdb.IsDoableVerbose,hooksecurefunc
+    reasons.PROFESSION_SKILL,reasons.PROFESSION_MISSING=28,29
+    qdb.IsDoableVerbose=function(id,...)
+        if id==99101 or id==99102 or id==99105 then
+            local reason=({[99101]=28,[99102]=26,[99105]=29})[id]
+            return "",true,reason
+        end
+        return savedDoable(id,...)
+    end
+    completedIDs={1,95217}
+    activeIDs[96875]=true
+    local professions={[165]={"Leatherworking",150}}
+    local module={
+        GetPlayerProfessions=function() return professions end,
+        Update=function(_,current) professions=current end,
+    }
+    modules.QuestieProfessions=module
+    hooksecurefunc=function(owner,key,callback)
+        local original=owner[key]
+        owner[key]=function(...)
+            original(...)
+            callback(...)
+        end
+    end
+    local instance,send=freshSession({zoneID=14})
+    send("PLAYER_LOGIN");drain()
+    local function check(id,status)
+        for _,summary in ipairs({instance.UI.summary,instance.UI.overallSummary}) do
+            local actual
+            for _,row in ipairs(summary.rows) do if row.id==id then actual=row.status end end
+            eq(actual,status)
+        end
+    end
+    check(96873,nil);check(96874,nil)
+    check(99102,nil);check(99105,nil)
+    check(95217,"done");check(96875,"active")
+    check(99101,"blocked");check(99103,"available");check(99104,"available")
+    eq(instance.Adapter.CardQuest(96874).reason,"PROFESSION_MISSING")
+    local total=instance.UI.summary.total
+    professions={[164]={"Blacksmithing",1},[333]={"Enchanting",1}}
+    module:Update(professions);drain()
+    check(96873,"available");check(96874,"available");check(99102,"blocked")
+    check(99101,nil);check(96875,"active")
+    eq(instance.UI.summary.total,total+2)
+    module:Update({});drain()
+    check(96873,nil);check(96874,nil)
+    check(95217,"done");check(96875,"active")
+
+    modules.QuestieProfessions=nil
+    hooksecurefunc,completedIDs,qdb.IsDoableVerbose=savedHook,savedCompleted,savedDoable
+    reasons.PROFESSION_SKILL,reasons.PROFESSION_MISSING=nil,nil
+    activeIDs[96875]=nil
+    for id in pairs(entries) do data[id],zoneMap[14][id]=nil,nil end
+end)
+
+test("cold login blocks zone selection until Questie loads and restores saved view",function()
+    local register=Questie.API.RegisterOnReady
+    local readyCallback
+    Questie.started=false;Questie.API.isReady=false
+    Questie.API.RegisterOnReady=function(fn)readyCallback=fn end
+    local instance,send=freshSession({zoneID=14,expanded=true})
+    send("PLAYER_LOGIN")
+    local ui=instance.UI
+    eq(ui.zone.text,"Ładowanie danych…");eq(ui.zone.enabled,false)
+    eq(ui.progress.text,"Ładowanie danych…");eq(ui.overallProgress.text,"Ładowanie danych…")
+    eq(ui.zoneStats.activeAll.text,"W toku: —");eq(ui.overallStats.activeAll.text,"W toku: —")
+    eq(ui.frame.height,324);eq(ui.details.shown,false)
+    eq(ui.expand.enabled,false);eq(ui.report.enabled,false)
+    eq(instance.settings.expanded,true);eq(instance.settings.zoneID,14)
+    ui.zone.scripts.OnClick();SlashCmdList.KRONIKAHORDY("strefa")
+    eq(ui.picker,nil);eq(instance.settings.zoneID,14)
+    send("QUEST_LOG_UPDATE");drain();eq(ui.zone.enabled,false)
+    Questie.started=true;Questie.API.isReady=true;readyCallback()
+    eq(ui.loading,false);eq(ui.zone.enabled,true);eq(ui.summary.zoneID,14)
+    eq(ui.frame.height,686);eq(ui.details.shown,true)
+    eq(ui.expand.enabled,true);eq(ui.report.enabled,true)
+    local setLoading=ui.SetLoading
+    ui.SetLoading=function()error("Ordinary refresh must not return to the startup state")end
+    instance.Refresh();drain()
+    ui.SetLoading=setLoading;Questie.API.RegisterOnReady=register
+end)
+
+test("cold login in combat waits and unlocks automatically after combat",function()
+    local instance,send=freshSession({})
+    inCombat=true;send("PLAYER_LOGIN")
+    eq(instance.UI.zone.enabled,false);eq(instance.UI.zone.text,"Ładowanie danych…")
+    assert(instance.UI.extras.text:find("po walce",1,true))
+    SlashCmdList.KRONIKAHORDY("strefa");eq(instance.UI.picker,nil)
+    inCombat=false;send("PLAYER_REGEN_ENABLED");drain()
+    eq(instance.UI.loading,false);eq(instance.UI.zone.enabled,true);assert(instance.UI.summary)
+end)
+
+test("failed first read shows an error, keeps zones locked and can be retried",function()
+    for _,method in ipairs({"Snapshot","Scan"}) do
+        local instance,send=freshSession({})
+        local read=instance.Adapter[method]
+        instance.Adapter[method]=function()error("First read failed")end
+        send("PLAYER_LOGIN");drain()
+        eq(instance.UI.loading,false);eq(instance.UI.zone.enabled,false)
+        eq(instance.UI.zone.text,"Dane niedostępne")
+        assert(instance.UI.extras.text:find("Błąd",1,true))
+        SlashCmdList.KRONIKAHORDY("strefa");eq(instance.UI.picker,nil)
+        instance.Adapter[method]=read
+        instance.UI.refresh.scripts.OnClick();drain()
+        eq(instance.UI.zone.enabled,true);assert(instance.UI.summary)
+    end
+end)
+
+test("unrecognized current area permits selection once the zone database is loaded",function()
+    local instance,send=freshSession({})
+    instance.Adapter.CurrentZone=function()return nil end
+    send("PLAYER_LOGIN");drain()
+    eq(instance.UI.loading,false);eq(instance.UI.zone.enabled,true)
+    eq(instance.UI.zone.text,"Wybierz strefę")
+    instance.UI.OpenZones();assert(instance.UI.picker.shown)
+    instance.UI.picker.rows[1].scripts.OnClick(instance.UI.picker.rows[1])
+    eq(instance.settings.zoneID,14);eq(instance.UI.summary.zoneID,14)
+end)
+
+test("unknown area does not unlock selection when the zone database failed to load",function()
+    local instance,send=freshSession({})
+    local current,index=instance.Adapter.CurrentZone,instance.Adapter.Index
+    instance.Adapter.CurrentZone=function()return nil end
+    instance.Adapter.Index=function()return nil,"Błąd bazy stref" end
+    send("PLAYER_LOGIN");drain()
+    eq(instance.UI.loading,false);eq(instance.UI.zone.enabled,false)
+    eq(instance.UI.extras.text,"Błąd bazy stref")
+    SlashCmdList.KRONIKAHORDY("strefa");eq(instance.UI.picker,nil)
+    instance.Adapter.CurrentZone=current;instance.Adapter.Index=index
+    instance.Refresh(true);drain();eq(instance.UI.zone.enabled,true)
+end)
+
+-- Resolve real widget anchors for layout regression tests and the offline preview.
+local function bounds(w, root)
+    if w==root then return {x=0,y=0,w=w.width,h=w.height} end
+    local parent=bounds(w.parent,root)
+    if w.allPoints then return parent end
+    local function fraction(anchor,vertical)
+        if anchor:find(vertical and "TOP" or "LEFT") then return 0 end
+        if anchor:find(vertical and "BOTTOM" or "RIGHT") then return 1 end
+        return .5
+    end
+    local axes={{},{}}
+    for _,p in pairs(w.points) do
+        local relative,anchor,x,y
+        if type(p[2])=="table" then relative,anchor,x,y=p[2],p[3],p[4] or 0,p[5] or 0
+        else relative,anchor,x,y=w.parent,p[1],p[2] or 0,p[3] or 0 end
+        local r=relative==w.parent and parent or bounds(relative,root)
+        table.insert(axes[1],{fraction(p[1],false),r.x+r.w*fraction(anchor,false)+x})
+        table.insert(axes[2],{fraction(p[1],true),r.y+r.h*fraction(anchor,true)-y})
+    end
+    local function solve(points,size,origin)
+        local a=points[1]
+        if not a then return origin,size end
+        for i=2,#points do
+            local b=points[i]
+            if a[1]~=b[1] then size=(b[2]-a[2])/(b[1]-a[1]);break end
+        end
+        return a[2]-a[1]*size,size
+    end
+    local x,width=solve(axes[1],w.width or #w.text*6,parent.x)
+    local y,height=solve(axes[2],w.height>0 and w.height or (w.kind=="FontString" and w:GetStringHeight() or 0),parent.y)
+    return {x=x,y=y,w=width,h=height}
+end
+
+test("title and full character name align below the top edge",function()
+    local ui=KH.UI
+    eq(ui.frame.TitleText.justifyH,"LEFT");eq(ui.character.justifyH,"LEFT")
+    local title,character=bounds(ui.frame.TitleText,ui.frame),bounds(ui.character,ui.frame)
+    eq(title.x,character.x)
+    assert(title.x+title.w<=bounds(ui.frame.CloseButton,ui.frame).x)
+    assert(character.y>=title.y+title.h)
+end)
+
+test("window background fills available space at compact and expanded sizes",function()
+    for _,f in ipairs({KH.UI.frame,KH.UI.picker,KH.UI.textWindow,KH.UI.questCard}) do
+        local backdrop
+        for _,w in ipairs(widgets) do
+            if w.parent==f and w.layer=="BACKGROUND" and w.sublevel==-2 then backdrop=w;break end
+        end
+        assert(backdrop)
+        local original=f.height
+        for _,height in ipairs({original,original+300}) do
+            f:SetHeight(height)
+            local r=bounds(backdrop,f)
+            eq(r.x,3);eq(r.y,3);eq(r.w,f.width-6);eq(r.h,height-6)
+        end
+        f:SetHeight(original)
+    end
+end)
+
+test("controls and ten two-line rows fit inside the frame",function()
+    local ui=KH.UI
+    for _,expanded in ipairs({false,true}) do
+        KH.settings.expanded=expanded;ui.Layout()
+        local controls={ui.zone,ui.bar,ui.overallBar,ui.expand,ui.lock,ui.refresh,ui.report}
+        if expanded then
+            for _,b in ipairs(ui.tabs) do table.insert(controls,b) end
+            for _,row in ipairs(ui.rows) do table.insert(controls,row) end
+            table.insert(controls,ui.search);table.insert(controls,ui.prev);table.insert(controls,ui.next);table.insert(controls,ui.foot)
+        end
+        for _,control in ipairs(controls) do
+            local r=bounds(control,ui.frame)
+            assert(r.x>=24 and r.x+r.w<=ui.frame.width-24)
+            assert(r.y>=80 and r.y+r.h<=ui.frame.height-18)
+        end
+        for i=2,#ui.rows do
+            local previous,current=bounds(ui.rows[i-1],ui.frame),bounds(ui.rows[i],ui.frame)
+            assert(current.y>=previous.y+previous.h)
+        end
+    end
+end)
+
+test("selected tab marker follows filtering and auxiliary windows close",function()
+    for i,tab in ipairs(KH.UI.tabs) do
+        tab.scripts.OnClick()
+        for j,other in ipairs(KH.UI.tabs) do eq(other.selected.shown,i==j) end
+    end
+    for _,f in ipairs({KH.UI.picker,KH.UI.textWindow,KH.UI.questCard}) do
+        f:Show();f.CloseButton.scripts.OnClick();eq(f.shown,false)
+    end
+end)
+
+test("overview reuses each quest read and Questie categories without changing shared data",function()
+    zoneMap[16911]={[1]=true,[6]=true};zoneMap[2717]={[6]=true}
+    zoneMap[2597]={[6]=true};zoneMap[-82]={[3]=true};zoneMap[99999]={[4]=true}
+    local read,calls=KH.Adapter.ReadQuest,{}
+    KH.Adapter.ReadQuest=function(id,...)calls[id]=(calls[id] or 0)+1;return read(id,...)end
+    local result
+    KH.Adapter.ScanOverallAsync(function(s,err)assert(not err);result=s end);drain()
+    eq(result.total,4);eq(result.done,3)
+    local groups={}
+    for _,s in ipairs(result.zones) do
+        groups[s.zoneID]=s.category
+        local detail=KH.Adapter.Scan(s.zoneID)
+        eq(s.total,detail.total);eq(s.done,detail.done);eq(s.percent,detail.percent)
+    end
+    -- Additional detail scans above are expected; verify a fresh scan alone reads once.
+    calls={};KH.Adapter.ScanOverallAsync(function()end);drain()
+    for id in pairs(data) do eq(calls[id],1) end
+    eq(groups[17],"world");eq(groups[16911],"dungeons");eq(groups[2717],"dungeons")
+    eq(groups[2597],"other");eq(groups[-82],"other");eq(groups[99999],"other")
+    assert(zoneMap[16911][1]);eq(data[1].category,nil)
+    KH.Adapter.ReadQuest=read
+    for _,id in ipairs({16911,2717,2597,-82,99999}) do zoneMap[id]=nil end
+end)
+
+test("combat during zone aggregation never publishes a partial overview",function()
+    for i=101,110 do zoneMap[i]={[6]=true} end
+    local result,message
+    KH.Adapter.ScanOverallAsync(function(s,err)result=s;message=err end)
+    flush();eq(result,nil);flush();eq(result,nil)
+    inCombat=true;flush();eq(result,nil);eq(message,"combat")
+    inCombat=false
+    for i=101,110 do zoneMap[i]=nil end
+end)
+
+local function overviewFixture()
+    local summary=KH.Core.Summarize({})
+    summary.zones={}
+    local function area(id,name,category,done,total,unknown)
+        local s=KH.Core.Summarize({})
+        s.zoneID,s.zoneName,s.category=id,name,category
+        s.done,s.total,s.unknown=done,total,unknown or 0
+        s.percent=total>0 and done*100/total or nil
+        table.insert(summary.zones,s)
+    end
+    area(17,"The Barrens","world",65,100)
+    area(14,"Durotar","world",70,70)
+    area(85,"Tirisfal Glades","world",99,100)
+    area(130,"Silverpine Forest","world",49,50)
+    area(406,"Stonetalon Mountains","world",30,40)
+    area(215,"Mulgore","world",25,40)
+    area(331,"Ashenvale","world",1,50)
+    area(405,"Desolace","world",0,50)
+    area(10,"Duskwood","world",0,20,20)
+    area(11,"Wetlands","world",0,0)
+    area(718,"Wailing Caverns","dungeons",6,6)
+    area(16911,"The Drowned City","dungeons",0,8)
+    area(-82,"Shaman","other",4,12)
+    return summary
+end
+
+test("overview sorts completed first then progress with empty and unknown data last",function()
+    local ui=KH.UI;ui.UpdateOverall(overviewFixture());ui.overviewGroup="world";ui.overviewQuery=""
+    local list=ui.OverviewList()
+    eq(list[1].zoneID,14);eq(list[2].zoneID,85);eq(list[3].zoneID,130);eq(list[8].zoneID,405)
+    eq(list[9].zoneID,10);eq(list[10].zoneID,11)
+    ui.overviewPage=2;ui.RenderOverview()
+    eq(ui.overviewRows[1].percent.text,"—");assert(ui.overviewRows[1].count.text:find("niepełne dane",1,true))
+    eq(ui.overviewRows[2].percent.text,"—");eq(ui.overviewRows[2].count.text,"Brak głównych questów")
+    eq(ui.overallSummary.zones[1].zoneID,17) -- sorting cannot mutate the cached scan
+end)
+
+test("overview groups search and pagination keep world dungeons and other quests separate",function()
+    local ui=KH.UI;ui.ShowView("overall");ui.overviewPage=1;ui.RenderOverview()
+    eq(ui.overviewPages.text,"1–8 z 10");eq(ui.overviewNext.enabled,true)
+    ui.overviewNext.scripts.OnClick();eq(ui.overviewPages.text,"9–10 z 10")
+    ui.overviewTabs[2].scripts.OnClick();eq(ui.overviewPage,1)
+    eq(#ui.OverviewList(),2);eq(ui.overviewRows[1].summary.zoneID,718)
+    ui.overviewSearch:SetText("drowned");ui.overviewSearch.scripts.OnTextChanged(ui.overviewSearch,true)
+    eq(#ui.OverviewList(),1);eq(ui.overviewRows[1].summary.zoneID,16911)
+    ui.overviewSearch:SetText("");ui.overviewSearch.scripts.OnTextChanged(ui.overviewSearch,true)
+    ui.overviewTabs[3].scripts.OnClick();eq(#ui.OverviewList(),1);eq(ui.overviewRows[1].summary.zoneID,-82)
+end)
+
+test("switching main tabs preserves the practical zone filters and compact preference",function()
+    local ui=KH.UI
+    KH.settings.expanded=false;ui.filter="ready";ui.searchText="123";ui.page=2
+    ui.ShowView("overall");eq(ui.zonePanel.shown,false);eq(ui.overallPanel.shown,true)
+    eq(ui.frame.height,758);eq(KH.settings.expanded,false);eq(ui.details.shown,false)
+    ui.ShowView("zone");eq(ui.zonePanel.shown,true);eq(ui.overallPanel.shown,false)
+    eq(ui.frame.height,324);eq(ui.filter,"ready");eq(ui.searchText,"123")
+    eq(ui.viewTabs[1].selected.shown,true);eq(ui.viewTabs[2].selected.shown,false)
+end)
+
+test("clicking overview opens exact zone with current details and avoids stale search",function()
+    local ui=KH.UI;ui.ShowView("overall");ui.overviewTabs[1].scripts.OnClick()
+    inCombat=true;ui.overviewRows[1].scripts.OnClick(ui.overviewRows[1]);eq(KH.settings.view,"overall")
+    inCombat=false;ui.overviewRows[1].scripts.OnClick(ui.overviewRows[1]);drain()
+    eq(KH.settings.view,"zone");eq(KH.settings.zoneID,14);eq(KH.settings.expanded,true)
+    eq(ui.summary.zoneID,14);eq(ui.filter,"remaining");eq(ui.searchText,"");eq(ui.page,1)
+    eq(ui.details.shown,true);eq(ui.frame.height,686)
+end)
+
+test("background refresh leaves overview rows visible and errors do not pretend to be zero progress",function()
+    local ui=KH.UI;ui.UpdateOverall(overviewFixture());ui.ShowView("overall")
+    local old=ui.overviewRows[1].summary
+    ui.SetOverallLoading();eq(ui.overviewRows[1].summary,old);eq(ui.overviewRows[1].shown,true)
+    ui.UpdateOverall(nil,"Błąd odczytu — /aqc debug")
+    eq(ui.overviewRows[1].shown,false);eq(ui.overviewEmpty.text,"Błąd odczytu — /aqc debug")
+    local unknown=KH.Core.Summarize({quest(999,nil,"UNKNOWN")})
+    ui.UpdateOverall(unknown);eq(ui.overallBar.value,0)
+    assert(ui.overallProgress.text:find("niepełne dane",1,true))
+    ui.UpdateOverall(overviewFixture())
+end)
+
+test("overview saved view is per character and startup does not expose zone selection",function()
+    local ready=Questie.API.isReady;Questie.API.isReady=false
+    local a,send=freshSession({view="overall",expanded=false});send("PLAYER_LOGIN")
+    eq(a.settings.view,"overall");eq(a.UI.overallPanel.shown,true);eq(a.UI.zone.enabled,false)
+    eq(a.UI.overviewRows[1].shown,false)
+    Questie.API.isReady=ready;a.Refresh();drain();assert(a.UI.overallSummary.zones)
+    local b,login=freshSession({view="invalid"});login("PLAYER_LOGIN");drain()
+    eq(b.settings.view,"zone");eq(a.settings.view,"overall")
+end)
+
+test("overview controls fit the frame without overlap",function()
+    local ui=KH.UI;ui.ShowView("overall")
+    local controls={ui.overviewSearch,ui.overviewPrev,ui.overviewNext,ui.overviewFoot,ui.overallBar,ui.lock,ui.refresh}
+    for _,group in ipairs({ui.viewTabs,ui.overviewTabs,ui.overviewRows}) do
+        for _,w in ipairs(group) do table.insert(controls,w) end
+    end
+    for _,w in ipairs(controls) do
+        local r=bounds(w,ui.frame)
+        assert(r.x>=24 and r.x+r.w<=ui.frame.width-24 and r.y>=80 and r.y+r.h<=ui.frame.height-18)
+    end
+    for i=2,#ui.overviewRows do
+        local p,r=bounds(ui.overviewRows[i-1],ui.frame),bounds(ui.overviewRows[i],ui.frame)
+        assert(r.y>=p.y+p.h)
+    end
+    ui.ShowView("zone")
+end)
+
+test("global quest list sorts confirmed gaps by level and filters quests that can be picked up",function()
+    local entries={
+        quest(301,false,"LEVEL_TOO_LOW",{name="Future",level=4}),
+        quest(302,false,"AVAILABLE",{name="Available",level=9,zoneOrSort=14}),
+        quest(303,false,"AVAILABLE",{name="Active",level=3,active=true}),
+        quest(304,false,"AVAILABLE",{name="Ready",level=2,active=true,readyForTurnIn=true}),
+        quest(305,false,"AVAILABLE",{name="Scaled",level=-1}),
+        quest(306,true,"AVAILABLE",{name="Completed",level=1,active=true,repeatable=true}),
+        quest(307,nil,"AVAILABLE",{name="Unconfirmed",level=1}),
+        quest(308,false,"EXCLUSIVE_COMPLETED",{name="Exclusive",level=1,breadcrumb=309}),
+        quest(309,false,"AVAILABLE",{name="Breadcrumb",level=9,breadcrumb=302}),
+        quest(310,false,"BLACKLISTED",{name="Hidden",level=1}),
+    }
+    for i=1,10 do entries[#entries+1]=quest(320+i,false,"AVAILABLE",{name="Later "..i,level=15+i}) end
+    local ui=KH.UI
+    ui.UpdateOverall(KH.Core.Summarize(entries))
+    ui.viewTabs[3].scripts.OnClick()
+    eq(ui.questPanel.shown,true);eq(ui.overallPanel.shown,false);eq(ui.zonePanel.shown,false)
+    eq(ui.viewTabs[3].selected.shown,true);eq(ui.questPages.text,"1–10 z 16")
+    local function id(index) return ui.questRows[index].quest.id end
+    eq(id(1),304);eq(id(2),303);eq(id(3),301);eq(id(4),302);eq(id(5),309)
+    assert(ui.questRows[4].state.text:find("Durotar",1,true))
+    ui.questNext.scripts.OnClick();eq(ui.questPages.text,"11–16 z 16");eq(id(6),305)
+    ui.questTabs[2].scripts.OnClick()
+    eq(ui.questPage,1);eq(ui.questPages.text,"1–10 z 13")
+    eq(id(1),302);eq(id(2),309)
+    ui.questSearch:SetText("302");ui.questSearch.scripts.OnTextChanged(ui.questSearch,true)
+    eq(ui.questPages.text,"1–1 z 1");eq(id(1),302)
+    ui.questRows[1].scripts.OnClick(ui.questRows[1])
+    eq(ui.questCard.TitleText.text,"Available")
+    assert(ui.questCard.meta.text:find("#302",1,true))
+    ui.questCard:Hide()
+    local previous=ui.questRows[1].quest
+    ui.SetOverallLoading()
+    eq(ui.questRows[1].quest,previous)
+    entries[2].active=true
+    ui.UpdateOverall(KH.Core.Summarize(entries))
+    eq(ui.questRows[1].shown,false);eq(ui.questEmpty.text,"Brak dopasowań.")
+    ui.ShowView("zone")
+end)
+
+test("details show start, objectives, item sources, turn-in and prerequisites without false coordinates",function()
+    local savedNPC,savedObject,savedItem=qdb.QueryNPCSingle,qdb.QueryObjectSingle,qdb.QueryItemSingle
+    local savedObjectives=C_QuestLog.GetQuestObjectives
+    local barred=9876
+    data[barred]={name="Follow the plans",questLevel=35,requiredLevel=30,zoneOrSort=17,
+        startedBy={{11}},finishedBy={nil,{21}},objectivesText={"Retrieve the plans."},
+        objectives={{{12}},{{22}},{{30},{32}}},sourceItemId=32,requiredSourceItems={31,32},preQuestSingle={1,6},
+        preQuestGroup={3},triggerEnd={"Go to the tower",{[17]={{20.4,18.5}}}},nextQuestInChain=4}
+    local npcs={
+        [11]={name="Starter",spawns={[17]={{-1,-1},{25,51}},[14]={{11,12}}}},
+        [12]={name="Foreman",spawns={[17]={{42.6,18.4}}},
+            waypoints={[17]={{{42.6,18.4},{45.3,24.1},{47.5,29.9}}}}},
+    }
+    local objects={
+        [21]={name="Finished bundle",spawns={[14]={{-1,-1}}}},
+        [22]={name="Door",spawns={[17]={{43.3,20.3}}}},
+        [23]={name="Lockbox",spawns={[17]={{47.8,22.3}}}},
+    }
+    local items={[30]={name="Plans",objectDrops={23}},[31]={name="Key",npcDrops={12}},[32]={name="Note",npcDrops={12}}}
+    qdb.QueryNPCSingle=function(id,field) return npcs[id] and npcs[id][field] end
+    qdb.QueryObjectSingle=function(id,field) return objects[id] and objects[id][field] end
+    qdb.QueryItemSingle=function(id,field) return items[id] and items[id][field] end
+    C_QuestLog.GetQuestObjectives=function() return {{text="1/1 Key",finished=true}} end
+    activeIDs[6]=true
+    local q=KH.Adapter.ReadQuest(barred,KH.Adapter.Snapshot())
+    q.active=true;q.status="active"
+    KH.UI.QuestDetails(q)
+    local text=KH.UI.questCard.copyText
+    for _,expected in ipairs({"min. poziom 30","Wymaga jednego z poniższych",
+        "Done\nUkończone","Another zone\nW dzienniku","Wymaga wszystkich poniższych",
+        "Gdzie wziąć\nNPC · Starter — The Barrens 25.0, 51.0 / Durotar 11.0, 12.0",
+        "Co zrobić\nRetrieve the plans.","1/1 Key · gotowe","Cel · Foreman — The Barrens 42.6, 18.4",
+        "Obiekt · Door — The Barrens 43.3, 20.3","Przedmiot · Plans\n  Obiekt · Lockbox — The Barrens 47.8, 22.3",
+        "Potrzebny przedmiot · Key\n  Wypada z · Foreman","Potrzebny przedmiot · Note\n  Dostajesz przy przyjęciu",
+        "Go to the tower — The Barrens 20.4, 18.5","Gdzie oddać\nObiekt · Finished bundle — Durotar",
+        "Następny etap\nOptional\nDo wzięcia wg Questie"}) do
+        assert(text:find(expected,1,true),expected)
+    end
+    assert(not text:find("-1.0",1,true))
+    assert(not text:find("Przedmiot · Note",1,true))
+    local card=KH.UI.questCard
+    local points=KH.Adapter.Details(q).waypoints
+    local battle=points.start
+    eq(#battle,2);eq(battle[1].map,1413);eq(battle[2].map,1411)
+    eq(points.objectives[3].x,47.5);eq(points.objectives[3].title,"Foreman · trasa")
+    assert(not text:find("Kopiuj /way",1,true))
+    local matchedWaypoint, matchedChain=false,false
+    for _,control in ipairs(card.actions) do
+        if control.shown and control.text:find("NPC · Starter",1,true) and not matchedWaypoint then
+            eq(control.marker.text,"Mapa ›")
+            control.scripts.OnClick(control)
+            eq(KH.UI.textWindow.shown,false)
+            eq(card.feedback.shown,true)
+            eq(card.feedback.text,"Mapa nie przyjęła waypointu.")
+            matchedWaypoint=true
+        elseif control.shown and control.text:find("Optional\n",1,true) then
+            control.scripts.OnClick(control)
+            eq(card.TitleText.text,"Optional")
+            card.back.scripts.OnClick()
+            eq(card.TitleText.text,q.name)
+            matchedChain=true
+        end
+    end
+    assert(matchedWaypoint and matchedChain)
+    KH.UI.questCard:Hide()
+    data[barred]=nil
+    activeIDs[6]=nil
+    qdb.QueryNPCSingle,qdb.QueryObjectSingle,qdb.QueryItemSingle=savedNPC,savedObject,savedItem
+    C_QuestLog.GetQuestObjectives=savedObjectives
+end)
+
+test("quest card shows the Polish entry, scales to fit and clears it for another quest",function()
+    local swampIDs={698,699,1116,1389,1392,1393,1396,1398,1418,1421,1422,1423,1424,1425,
+        1426,1427,1428,1429,1430,2622,2623,3374,3512,93176,93429,93430,93464,93585,93663,94929}
+    for _,id in ipairs(swampIDs) do assert(KH.QuestLore[id].description~="",id) end
+    local ui=KH.UI
+    local previousScale=KH.settings.scale
+    KH.settings.scale=1.5
+    UIParent:SetSize(1024,680)
+    ui.QuestDetails({id=93663,name="Lost in Transit",status="active",zoneOrSort=8,requiredLevel=30})
+    local card=ui.questCard
+    eq(card.TitleText.text,"Lost in Transit")
+    eq(card.sections[1].title.text,"O co chodzi")
+    local page, heading = bounds(card.scroll,card), bounds(card.sections[1].title,card)
+    assert(heading.x>page.x and heading.x+heading.w<page.x+page.w)
+    assert(card.sections[1].body.textColor[1]>.85)
+    local title, meta = bounds(card.TitleText,card), bounds(card.meta,card)
+    local _,metaSize=card.meta:GetFont()
+    eq(metaSize,14)
+    assert(meta.y>=title.y+title.h and meta.y-title.y-title.h<=8)
+    assert(page.y>=meta.y+meta.h and page.y<=92, tostring(page.y))
+    assert(card.sections[1].body.text:find("Gobliński kurier",1,true))
+    assert(card.copyText:find("Mangled Corpse",1,true))
+    assert(card.copyText:find("https://www.wowhead.com/forever/quest=93663",1,true))
+    assert(card.height*card.scale<=UIParent.height-24)
+    for _,w in ipairs(widgets) do
+        if w.parent==card and w.kind=="Button" and w.text=="Treść do skopiowania" then
+            w.scripts.OnClick()
+            break
+        end
+    end
+    eq(ui.textWindow.box.text,card.copyText);eq(ui.textWindow.box.focus,true)
+    local longTitle="Find the Adventurer Who Went to the Far Side of the Mountains and Bring Back the Letter"
+    ui.QuestDetails({id=1,name=longTitle,status="done",zoneOrSort=17})
+    eq(card,ui.questCard)
+    assert(not card.copyText:find("Gobliński kurier",1,true))
+    eq(card.sections[1].title.text,"Cel zadania")
+    assert(not card.copyText:find("Polskie tłumaczenie",1,true))
+    assert(not card.sections[4].title.shown)
+    local wrappedTitle, nextMeta = bounds(card.TitleText,card), bounds(card.meta,card)
+    assert(nextMeta.y>meta.y and nextMeta.y>=wrappedTitle.y+wrappedTitle.h)
+    eq(ui.textWindow.shown,false)
+    card:Hide()
+    KH.settings.scale=previousScale
+    UIParent:SetSize(1600,900)
+end)
+
+test("the two Biting the Hand cards show the lore for their own quest IDs",function()
+    local ui=KH.UI
+    ui.QuestDetails({id=94961,name="Biting the Hand",status="active",zoneOrSort=16591})
+    local card=ui.questCard
+    eq(card.sections[1].title.text,"O co chodzi")
+    assert(card.sections[1].body.text:find("kości z ich palców",1,true))
+    assert(card.copyText:find("https://www.wowhead.com/forever/quest=94961",1,true))
+    ui.QuestDetails({id=94963,name="Biting the Hand",status="active",zoneOrSort=16591})
+    eq(card.sections[1].title.text,"O co chodzi")
+    assert(card.sections[1].body.text:find("wydostać się z ruin",1,true))
+    assert(card.copyText:find("https://www.wowhead.com/forever/quest=94963",1,true))
+    assert(not card.copyText:find("https://www.wowhead.com/forever/quest=94961",1,true))
+    card:Hide()
+end)
+
+test("Riverglades and Krol'dok lore covers every reviewed quest ID with a distinct description",function()
+    -- QuestieDB 1.1.7 cross-checked with the Forever 1.60.1.71139 quest catalog.
+    local riverglades = {
+        93786, 93787, 93788, 93971, 93976, 94480, 94481, 94483, 94532, 94533, 94535,
+        94556, 94613, 94614, 94615, 94617, 94618, 94668, 94669, 94670, 94672, 94678,
+        94679, 94680, 94727, 94733, 94734, 94737, 94739, 94744, 94745, 94748, 94768,
+        94829, 94832, 94842, 94843, 94857, 94858, 94861, 94877, 94879, 94881, 94884,
+        94885, 94886, 94887, 94888, 94889, 94890, 94891, 94892, 94893, 94894, 94907,
+        94923, 94924, 94925, 94926, 94927, 94928, 94931, 94961, 94962, 94963, 94964,
+        94965, 94992, 94999, 95033, 95059, 95062, 95063, 95064, 95066, 95118, 95119,
+        95120, 95121, 95122, 95123, 95124, 95147, 95148, 95156, 95162, 95163, 95165,
+        95181, 95183, 95184, 95219, 95254, 95260, 95261, 95267, 95278, 95288, 95293,
+        95294, 95295, 95296, 95312, 95321, 95322, 95325, 95326, 95327, 95329, 95330,
+        95383, 95417, 95418, 95420, 95424, 95425, 95426, 95427, 95428, 95431, 95432,
+        95433, 95472, 95561, 95562, 95601, 95602, 95603, 95613, 95615, 95642, 95643,
+        95792, 95882, 95912, 95913, 95934, 95935, 95936, 95943, 95951, 95955, 95957,
+        95961, 95975, 95982, 95983, 95984, 95986, 95988, 95991, 95992, 96009, 96015,
+        96026, 96027, 96028, 96063, 96067, 96081, 96082, 96083, 96084, 96085, 96103,
+        96104, 96105, 96107, 96108, 96109, 96125, 96126, 97884,
+    }
+    local kroldok = {
+        94968, 94969, 94972, 94973, 94974, 94975, 94980, 94981, 94982, 94983, 94984,
+        94997, 94998, 96771,
+    }
+    eq(#riverglades,173)
+    eq(#kroldok,14)
+    local seen = {}
+    for _, ids in ipairs({riverglades, kroldok}) do
+        for _, id in ipairs(ids) do
+            local lore = KH.QuestLore[id]
+            assert(lore and lore.description:find("%S"), "Missing lore for quest " .. id)
+            assert(not seen[lore.description], "Repeated lore for quest " .. id)
+            seen[lore.description] = id
+        end
+    end
+end)
+
+test("quest cards use an explicit lore source for each faction variant when supplied",function()
+    local ui = KH.UI
+    local cases = {{97487, "Hordy"}, {97489, "Przymierza"}}
+    for _, variant in ipairs(cases) do
+        local id, faction = variant[1], variant[2]
+        ui.QuestDetails({id=id,name="Inn and Out",status="active",zoneOrSort=51})
+        eq(ui.questCard.sections[1].title.text,"O co chodzi")
+        assert(ui.questCard.sections[1].body.text:find(faction,1,true))
+        assert(ui.questCard.copyText:find("https://legacyofwarcraft.com/db/forever/quest/" .. id .. ".html",1,true))
+        assert(not ui.questCard.copyText:find("wowhead.com/forever/quest=" .. id,1,true))
+    end
+    ui.questCard:Hide()
+end)
+
+test("Gelinda's two cards show their own lore and link to the mining story",function()
+    local ui = KH.UI
+    local cases = {{95792, "Clear 'em Out", "smoki"}, {95934, "Proof of Profit", "cubic draconia"}}
+    for _, info in ipairs(cases) do
+        ui.QuestDetails({id=info[1],name=info[2],status="done",zoneOrSort=16591})
+        eq(ui.questCard.sections[1].title.text,"O co chodzi")
+        assert(ui.questCard.sections[1].body.text:find(info[3],1,true))
+        assert(ui.questCard.copyText:find("Historia · Łowcy i wynalazcy Riverglades",1,true))
+    end
+    ui.questCard:Hide()
+end)
+
+test("Polish text is read through the Rosetta Stone API and its empty rows use local notes",function()
+    local ui=KH.UI
+    local requested
+    ForeverRosettaStoneDB = {apiVersion=3,GetQuest=function(_,id,language)
+        requested=language
+        if id==6 then return {description="Witaj, $N!$B$GMów sąsiedzie:Mów sąsiadko;",summary="Sprawdź wiadomość.",hasAITranslation=true} end
+        if id==636 then return {title="Legendy ziemi",description=" $B ",summary="   "} end
+        if id==187 then return {description="Tekst Ajecka z polskiego katalogu.",summary="Cel z dziennika."} end
+        if id==1 then return {description=" ",summary="Polski cel bez opisu."} end
+    end}
+    ui.QuestDetails({id=6,name="Another zone",status="available",zoneOrSort=14})
+    local text=ui.questCard.copyText
+    eq(requested,"plPL")
+    assert(text:find("Witaj, "..ui.character.text.."!\nMów sąsiedzie",1,true))
+    assert(text:find("Sprawdź wiadomość.",1,true))
+    assert(text:find("tłumaczenie z pomocą AI",1,true))
+    local lore = KH.QuestLore[636]
+    KH.QuestLore[636] = nil
+    ui.QuestDetails({id=636,name="Legends of the Earth",status="available",zoneOrSort=45})
+    KH.QuestLore[636] = lore
+    assert(ui.questCard.copyText:find("Shards of Myzrael",1,true))
+    assert(ui.questCard.copyText:find("Źródło notatki",1,true))
+    assert(not ui.questCard.copyText:find("Źródło tłumaczenia",1,true))
+    ui.QuestDetails({id=1,name="Done",status="done",zoneOrSort=17})
+    assert(ui.questCard.copyText:find("Cel zadania\nPolski cel bez opisu.",1,true))
+    assert(not ui.questCard.copyText:find("Tekst zadania po polsku",1,true))
+    ui.QuestDetails({id=187,name="Tiger Mastery",status="ready",zoneOrSort=33,requiredLevel=28})
+    local card=ui.questCard
+    eq(card.sections[1].title.text,"O co chodzi")
+    eq(card.sections[2].title.text,"Gdzie oddać")
+    eq(card.sections[3].title.text,"Cel zadania")
+    local _,titleSize=card.TitleText:GetFont()
+    eq(titleSize,28)
+    assert(card.copyText:find("Ajeck Rouack sprawdza",1,true))
+    assert(card.copyText:find("Tekst zadania po polsku\nTekst Ajecka z polskiego katalogu.",1,true))
+    ForeverRosettaStoneDB=nil
+    ui.questCard:Hide()
+end)
+
+test("map actions use real UI map IDs, cap duplicate pins, and fall back safely",function()
+    local points={{map=1413,x=25,y=51,title="Patrol"},{map=1413,x=25,y=51,title="Patrol"},
+        {map=1413,x=26,y=52,title="Patrol"},{map=1411,x=11,y=12,title="Patrol"}}
+    local count, opened = 0
+    TomTom={AddWaypoint=function(_,map,x,y,options)
+        count=count+1;eq(map,1413);eq(options.persistent,false);eq(options.source,"Azeroth Quest Completionist")
+        eq(x,(24+count)/100);eq(y,(50+count)/100);return {}
+    end}
+    C_Map.OpenWorldMap=function(map) opened=map end
+    eq(KH.Compendium.OpenMap(points),true);eq(count,2);eq(opened,1413)
+    TomTom=nil
+    C_Map.CanSetUserWaypointOnMap=function(map) return map==1413 end
+    C_Map.SetUserWaypoint=function(point)
+        eq(point[1],1413);eq(point[2],.25);eq(point[3],.51);count=count+1;return true
+    end
+    UiMapPoint={CreateFromCoordinates=function(...) return {...} end}
+    eq(KH.Compendium.OpenMap(points),true);eq(count,3)
+    eq(KH.Compendium.OpenMap({points[4]}),false)
+    C_Map.SetUserWaypoint=function() return false end
+    opened=nil
+    eq(KH.Compendium.OpenMap(points),false);eq(opened,nil)
+    UiMapPoint,C_Map.CanSetUserWaypointOnMap,C_Map.SetUserWaypoint,C_Map.OpenWorldMap=nil,nil,nil,nil
+end)
+
+test("Lost for Words keeps trail and objective pins separate in both languages",function()
+    local id = 92878
+    data[id] = {name = "Lost for Words", zoneOrSort = 357,
+        triggerEnd = {"Namida Grimtotem", {[357] = {{66.8, 38.7}}}}}
+    local quest = KH.Adapter.CardQuest(id)
+    local card = KH.UI.questCard
+    local originalLocale = KH.Locale.Current()
+    local pin
+    TomTom = {AddWaypoint = function(_, map, x, y)
+        eq(map, 1444)
+        pin = {x, y}
+        return {}
+    end}
+    for _, locale in ipairs({"plPL", "enUS"}) do
+        KH.Locale.Set(locale)
+        KH.UI.QuestDetails(quest)
+        assert(card.copyText:find("68.5, 39.6", 1, true))
+        local labels = {[KH.Locale.Text("map.approach")] = {.685, .396},
+            [KH.Locale.Text("map.objective")] = {.668, .387}}
+        for _, control in ipairs(card.actions) do
+            local expected = control.shown and labels[control.text]
+            if expected then
+                pin = nil
+                control.scripts.OnClick(control)
+                assert(pin and math.abs(pin[1] - expected[1]) < 0.000001)
+                assert(math.abs(pin[2] - expected[2]) < 0.000001)
+                labels[control.text] = nil
+            end
+        end
+        eq(next(labels), nil)
+    end
+    TomTom, data[id] = nil, nil
+    KH.Locale.Set(originalLocale)
+    card:Hide()
+end)
+
+test("guide shows regional reading and dungeon phases with current character state",function()
+    local ui=KH.UI
+    ui.OpenGuide({zoneID=17,zoneName="The Barrens",rows={}})
+    eq(ui.questCard.TitleText.text,"The Barrens")
+    assert(ui.questCard.copyText:find("Crossroads",1,true))
+    data[95775]={name="The Drowned City",zoneOrSort=16550}
+    data[95787]={name="Take Two With Water",zoneOrSort=16550,requiredRaces=1}
+    data[95773]={name="Enemies in the Water",zoneOrSort=33}
+    data[95789]={name="Shady Saltseers",zoneOrSort=16550}
+    data[95791]={name="The Saltseer Captain",zoneOrSort=16550}
+    data[96078]={name="A Tale Spun Around the Fire",zoneOrSort=33}
+    activeIDs[95789],readyIDs[95789]=true,true
+    activeIDs[95791]=true
+    local dungeon={zoneID=16550,zoneName="The Drowned City",rows={{id=95775},{id=95787},{id=95789}}}
+    local groups=KH.DungeonGuide.Checklist(dungeon)
+    eq(#groups.before,1);eq(groups.before[1].id,95775)
+    eq(#groups.outside,1);eq(groups.outside[1].id,95773)
+    eq(#groups.ready,1);eq(groups.ready[1].id,95789)
+    eq(#groups.run,1);eq(groups.run[1].id,95791)
+    eq(#groups.after,1);eq(groups.after[1].id,96078)
+    ui.OpenGuide(dungeon)
+    local text=ui.questCard.copyText
+    for _,expected in ipairs({"Do oddania","Weź przed wyprawą","Cele przed wejściem","Ciąg dalszy po wyprawie",
+        "Enemies in the Water","Shady Saltseers"}) do assert(text:find(expected,1,true),expected) end
+    assert(not text:find("Take Two With Water",1,true))
+    data[95775],data[95787],data[95773],data[95789],data[95791],data[96078]=nil,nil,nil,nil,nil,nil
+    activeIDs[95789],readyIDs[95789],activeIDs[95791]=nil,nil,nil
+    ui.questCard:Hide()
+end)
+
+test("Uldaman guide adapts the Horde necklace route to the current quest log",function()
+    local ui = KH.UI
+    local faction, getFaction = "Horde", UnitFactionGroup
+    local isDungeon = zoneDB.IsDungeonZone
+    local savedCompleted = completedIDs
+    UnitFactionGroup = function() return faction end
+    zoneDB.IsDungeonZone = function(area) return area == 1337 end
+    local names = {[2283] = "Necklace Recovery", [2284] = "Necklace Recovery, Take 2",
+        [2318] = "Translating the Journal", [2338] = "Translating the Journal",
+        [2339] = "Find the Gems and Power Source", [2340] = "Deliver the Gems",
+        [2341] = "Necklace Recovery, Take 3"}
+    for id, name in pairs(names) do data[id] = {name = name, zoneOrSort = 1517, requiredRaces = 162} end
+    local dungeon = {zoneID = 1337, zoneName = "Uldaman", rows = {}}
+    ui.OpenGuide(dungeon)
+    assert(ui.questCard.copyText:find("przed portalem", 1, true))
+    activeIDs[2318] = true
+    ui.OpenGuide(dungeon)
+    assert(ui.questCard.copyText:find("Zabierz pamiętnik", 1, true))
+    activeIDs[2318], activeIDs[2339] = nil, true
+    ui.OpenGuide(dungeon)
+    for _, target in ipairs({"Conspicuous Urn", "Shadowforge Cache", "Grimloka", "Archaedasa"}) do
+        assert(ui.questCard.sections[1].body.text:find(target, 1, true), target)
+    end
+    ui.questCard.actions[1].action()
+    eq(ui.questCard.TitleText.text, names[2339])
+    readyIDs[2339] = true
+    ui.questCard.previous()
+    assert(ui.questCard.sections[1].body.text:find("Wróć do Jarkala", 1, true))
+    assert(not ui.questCard.sections[1].body.text:find("Conspicuous Urn", 1, true))
+    activeIDs[2339], readyIDs[2339] = nil, nil
+    completedIDs = {1, 2283, 2284, 2318, 2338, 2339}
+    ui.OpenGuide(dungeon)
+    assert(ui.questCard.sections[1].body.text:find("Zanieś klejnoty", 1, true))
+    table.insert(completedIDs, 2341)
+    ui.OpenGuide(dungeon)
+    assert(ui.questCard.sections[1].body.text:find("ukończony", 1, true))
+    faction = "Alliance"
+    ui.OpenGuide(dungeon)
+    assert(not ui.questCard.copyText:find("Naszyjnik · kolejny krok", 1, true))
+    assert(ui.questCard.copyText:find("Dyski Norgannona", 1, true))
+    for id in pairs(names) do data[id] = nil end
+    UnitFactionGroup, zoneDB.IsDungeonZone, completedIDs = getFaction, isDungeon, savedCompleted
+    ui.questCard:Hide()
+end)
+
+test("quest view loads from saved settings, uses the same scan and fits the panel",function()
+    local ready=Questie.API.isReady;Questie.API.isReady=false
+    local instance,login=freshSession({view="quests"});login("PLAYER_LOGIN")
+    local ui=instance.UI
+    eq(instance.settings.view,"quests");eq(ui.questEmpty.text,"Ładowanie danych…")
+    eq(ui.questTabs[2].enabled,false)
+    Questie.API.isReady=ready;instance.Refresh();drain()
+    eq(ui.questRows[1].quest.id,6);eq(ui.questRows[2].quest.id,2)
+    eq(ui.questPages.text,"1–4 z 4")
+    local cached=ui.overallSummary
+    ui.ShowView("zone");ui.ShowView("overall");ui.ShowView("quests");drain()
+    eq(ui.overallSummary,cached)
+    local controls={ui.questSearch,ui.questPrev,ui.questNext,ui.questFoot,ui.lock,ui.refresh}
+    for _,group in ipairs({ui.viewTabs,ui.questTabs,ui.questRows}) do
+        for _,w in ipairs(group) do table.insert(controls,w) end
+    end
+    for _,w in ipairs(controls) do
+        local r=bounds(w,ui.frame)
+        assert(r.x>=24 and r.x+r.w<=ui.frame.width-24 and r.y>=80 and r.y+r.h<=ui.frame.height-18)
+    end
+    for i=2,#ui.questRows do
+        local p,r=bounds(ui.questRows[i-1],ui.frame),bounds(ui.questRows[i],ui.frame)
+        assert(r.y>=p.y+p.h)
+    end
+end)
+
+test("full chain follows the Horde path in both directions through optional leads and zone changes",function()
+    local ui=KH.UI
+    data[9001]={name="First",nextQuestInChain=9003,childQuests={9002,9003,9006},zoneOrSort=17}
+    data[9002]={name="Before",breadcrumbForQuestId=9003,zoneOrSort=17}
+    data[9003]={name="Middle",preQuestSingle={9001},breadcrumbs={9002},childQuests={9004},zoneOrSort=17}
+    data[9004]={name="After",preQuestGroup={9003},nextQuestInChain=9005,zoneOrSort=14}
+    data[9005]={name="Last",preQuestSingle={9004},zoneOrSort=8}
+    data[9006]={name="Alliance branch",requiredRaces=1,zoneOrSort=14}
+    -- A reverse link in both inputs is the same edge.
+    local chain,position,limited,cycle=KH.QuestProgress.Chain(9003)
+    eq(#chain,5);eq(position,3);eq(limited,false);eq(cycle,false)
+    for i,number in ipairs({9001,9002,9003,9004,9005}) do eq(chain[i].quest.id,number) end
+    ui.QuestDetails(KH.Adapter.CardQuest(9003))
+    for _,control in ipairs(ui.questCard.actions) do
+        if control.shown and control.text=="Pełny łańcuch" then control.scripts.OnClick(control);break end
+    end
+    local card=ui.questCard
+    assert(card.meta.text:find("Wybrany etap 3 z 5",1,true))
+    assert(card.copyText:find("Wybrany etap",1,true))
+    assert(card.copyText:find("Swamp of Sorrows",1,true))
+    assert(not card.copyText:find("Alliance branch",1,true))
+    card.back.scripts.OnClick()
+    assert(card.copyText:find("Pełny łańcuch",1,true))
+    data[9005].nextQuestInChain=9001
+    local cyclic,_,_,loops=KH.QuestProgress.Chain(9003)
+    eq(#cyclic,5);eq(loops,true)
+    for id=9001,9006 do data[id]=nil end
+    card:Hide()
+end)
+
+test("completion view uses the main denominator and explains reputation and a missed Valik",function()
+    local ui=KH.UI
+    data[533]={name="Infiltration",zoneOrSort=17}
+    data[535]={name="Valik",zoneOrSort=14}
+    data[9010]={name="Magram task",requiredMinRep={93,9000},zoneOrSort=14}
+    local entries={
+        quest(1,true,"COMPLETED"),
+        quest(9010,false,"MISSING_REPUTATION",{name="Magram task",zoneOrSort=14}),
+        quest(535,false,"DISABLING_QUEST_COMPLETED",{name="Valik",explanation="Pominięty po oddaniu Infiltration (#533)."}),
+    }
+    local summary=KH.Core.Summarize(entries)
+    summary.loaded,summary.zoneID,summary.zoneName=true,14,"Durotar"
+    eq(summary.done,1);eq(summary.total,2)
+    ui.OpenCompletion(summary)
+    eq(ui.questCard.pageBefore.shown,false);eq(ui.questCard.pageAfter.shown,false)
+    assert(ui.questCard.copyText:find("1 / 2",1,true))
+    assert(ui.questCard.copyText:find("Honored",1,true))
+    assert(not ui.questCard.copyText:find("Valik",1,true))
+    for _,control in ipairs(ui.questCard.actions) do
+        if control.shown and control.text:find("Pominięte i zamknięte",1,true) then control.scripts.OnClick(control);break end
+    end
+    assert(ui.questCard.copyText:find("Valik",1,true))
+    assert(ui.questCard.copyText:find("Pominięty po oddaniu Infiltration (#533).",1,true))
+    assert(not ui.questCard.copyText:find("Magram task",1,true))
+    data[533],data[535],data[9010]=nil,nil,nil
+    ui.questCard:Hide()
+end)
+
+test("Alcaz Prison and Maraudon guides surface quests from outside their instance areas",function()
+    local fixtures = {
+        [95284] = {name = "The Elite of the Elite", zoneOrSort = 15},
+        [95309] = {name = "No Orc Left Behind", zoneOrSort = 15},
+        [96335] = {name = "The Man in the Iron Chains", zoneOrSort = 16620},
+        [7044] = {name = "Legends of Maraudon", zoneOrSort = 2100},
+        [93404] = {name = "Rot and Regret", zoneOrSort = 2652},
+        [93604] = {name = "Agamaggan's Blood", zoneOrSort = 2652},
+    }
+    for id, quest in pairs(fixtures) do data[id] = quest end
+    local guide = KH.DungeonGuide
+    local prison = {zoneID = 16620, zoneName = "Alcaz Prison", rows = {}}
+    local alcaz = guide.Checklist(prison)
+    eq(alcaz.preparation[1].id, 95284)
+    eq(alcaz.before[1].id, 95309)
+    eq(alcaz.inside[1].id, 96335)
+    local originalIsDungeon = zoneDB.IsDungeonZone
+    zoneDB.IsDungeonZone = function(area) return area == prison.zoneID end
+    KH.UI.OpenGuide(prison)
+    zoneDB.IsDungeonZone = originalIsDungeon
+    assert(KH.UI.questCard.copyText:find("The Questionera", 1, true))
+    local maraudon = guide.Checklist({zoneID = 2100, zoneName = "Maraudon", rows = {}})
+    eq(maraudon.before[1].id, 93404)
+    eq(maraudon.outside[1].id, 7044)
+    local downs = guide.Checklist({zoneID = 722, zoneName = "Razorfen Downs", rows = {}})
+    eq(downs.outside[1].id, 93604)
+    for id in pairs(fixtures) do data[id] = nil end
+    KH.UI.questCard:Hide()
+end)
+
+test("the Alcaz breadcrumb stays outside completion and closes after its follow-up",function()
+    local breadcrumb, nextQuest, briefing, area = 95283, 95284, 95285, 15
+    local savedCompleted, savedZone = completedIDs, zoneMap[area]
+    data[breadcrumb] = {name="The Missing Kor'kron", zoneOrSort=area, breadcrumbForQuestId=0}
+    data[nextQuest] = {name="The Elite of the Elite", zoneOrSort=area}
+    data[briefing] = {name="Right Place, Wrong Time", zoneOrSort=area}
+    zoneMap[area] = {[breadcrumb]=true, [nextQuest]=true, [briefing]=true}
+    completedIDs = {}
+
+    local adapter = KH.Adapter
+    local before = adapter.CardQuest(breadcrumb)
+    eq(before.status, "available"); eq(before.group, "optional")
+    eq(adapter.ChainLinks(breadcrumb).breadcrumb, nextQuest)
+    eq(data[breadcrumb].breadcrumbForQuestId, 0)
+
+    completedIDs = {nextQuest, briefing}
+    local after = adapter.Scan(area)
+    eq(after.total, 2); eq(after.done, 2); eq(after.percent, 100)
+    eq(#KH.Core.Filter(after, "remaining"), 0)
+    local missed = KH.QuestProgress.Missed(after)
+    eq(#missed, 1); eq(missed[1].id, breadcrumb); eq(missed[1].completed, false)
+    eq(missed[1].reason, "BREADCRUMB_FOLLOWUP")
+    local _, detail, references = adapter.CompletionCondition(missed[1])
+    assert(detail:find("The Elite of the Elite", 1, true))
+    eq(references[1], nextQuest)
+
+    local overall
+    adapter.ScanOverallAsync(function(summary, err) assert(not err); overall = summary end)
+    drain()
+    local remaining = KH.Core.Filter(overall, "remaining", tostring(breadcrumb))
+    eq(#remaining, 0)
+
+    activeIDs[breadcrumb] = true
+    eq(adapter.CardQuest(breadcrumb).status, "active")
+    activeIDs[breadcrumb] = nil
+    completedIDs = {breadcrumb, nextQuest, briefing}
+    eq(adapter.CardQuest(breadcrumb).status, "done")
+
+    completedIDs, zoneMap[area] = savedCompleted, savedZone
+    data[breadcrumb], data[nextQuest], data[briefing] = nil, nil, nil
+end)
+
+test("completion navigation has large high-contrast arrows and respects page bounds",function()
+    local entries={}
+    for id=1,21 do
+        entries[id]=quest(9100+id,false,"AVAILABLE",{name="Quest "..id,zoneOrSort=14})
+    end
+    local summary=KH.Core.Summarize(entries)
+    summary.zoneID,summary.zoneName=14,"Durotar"
+    KH.UI.OpenCompletion(summary)
+    local card=KH.UI.questCard
+    local before,after=card.pageBefore,card.pageAfter
+    for _,control in ipairs({before,after}) do
+        eq(control.shown,true)
+        assert(control.width>=40)
+        local _,size=control:GetNormalFontObject():GetFont()
+        assert(size>=20)
+        local enabledColor=control:GetNormalFontObject().textColor
+        local disabledColor=control:GetDisabledFontObject().textColor
+        assert(enabledColor[1]>disabledColor[1] and enabledColor[1]>.9)
+    end
+    assert(card.meta.text:find("Strona 1 z 3",1,true))
+    eq(before.enabled,false);eq(after.enabled,true)
+    after.scripts.OnClick()
+    assert(card.meta.text:find("Strona 2 z 3",1,true))
+    eq(before.enabled,true);eq(after.enabled,true)
+    after.scripts.OnClick()
+    assert(card.meta.text:find("Strona 3 z 3",1,true))
+    eq(before.enabled,true);eq(after.enabled,false)
+    before.scripts.OnClick()
+    assert(card.meta.text:find("Strona 2 z 3",1,true))
+    card:Hide()
+end)
+
+test("story cards open from zones and link back to the same chapter",function()
+    local ui=KH.UI
+    data[533]={name="Infiltration",zoneOrSort=36}
+    local zone={zoneID=36,zoneName="Alterac Mountains",rows={}}
+    ui.OpenGuide(zone)
+    local function click(text)
+        for _,control in ipairs(ui.questCard.actions) do
+            if control.shown and control.text:find(text,1,true) then control.scripts.OnClick(control);return end
+        end
+        error("Missing action "..text)
+    end
+    click("Perenolde’owie i Syndicate")
+    assert(ui.questCard.copyText:find("W Falach Ciemności",1,true))
+    assert(ui.questCard.copyText:find("Przez Mroczny Portal",1,true))
+    click("Infiltration")
+    eq(ui.questCard.TitleText.text,"Infiltration")
+    eq(ui.questCard.sections[1].title.text,"O co chodzi")
+    ui.questCard.back.scripts.OnClick()
+    eq(ui.questCard.TitleText.text,"Perenolde’owie i Syndicate")
+
+    local lore=KH.QuestLore[533]
+    KH.QuestLore[533]=nil
+    click("Infiltration")
+    KH.QuestLore[533]=lore
+    eq(ui.questCard.sections[1].title.text,"Kontekst wątku")
+    ui.questCard.back.scripts.OnClick()
+    eq(ui.questCard.TitleText.text,"Perenolde’owie i Syndicate")
+    ui.questCard.back.scripts.OnClick()
+    eq(ui.questCard.TitleText.text,"Kategoria 36")
+    ui.questCard:Hide()
+    data[533]=nil
+end)
+
+test("all regional guides contain original chapters and references",function()
+    local total, reviewed = 0, 0
+    for area, lore in pairs(KH.ZoneLore) do
+        assert(#lore.chapters >= 2 and #lore.sources >= 2, area)
+        for _, chapter in ipairs(lore.chapters) do
+            assert(chapter.title ~= "" and #chapter.text > 100, area)
+        end
+        total = total + 1
+        if lore.reviewedQuestPackage then reviewed = reviewed + 1 end
+    end
+    eq(total,52);eq(reviewed,51)
+    assert(KH.ZoneLore[41].noQuestPool)
+end)
+
+test("world lore catalog reports coverage across factions and links back to the same page",function()
+    local ui, name = KH.UI, C_Map.GetAreaInfo
+    C_Map.GetAreaInfo = function(area)
+        if area == 16591 then return "Riverglades" end
+        return name(area)
+    end
+    data[583] = {name="Welcome to the Jungle",zoneOrSort=33,requiredRaces=1}
+    data[2878] = {name="Corrupted Songflower",zoneOrSort=361}
+    data[3909] = {name="The Videre Elixir",zoneOrSort=490}
+    data[94727] = {name="Digging for Answers",zoneOrSort=16591}
+    ui.worldLore.scripts.OnClick(ui.worldLore)
+    local card = ui.questCard
+    eq(card.TitleText.text,"Historie krain")
+    for _, line in ipairs({"Gotowe pakiety   51", "Częściowo opisane   0", "Bez opisów   0",
+        "Bez własnej puli questów   1"}) do
+        assert(card.copyText:find(line,1,true),line)
+    end
+    while not card.copyText:find("Riverglades",1,true) do
+        assert(card.pageAfter.enabled)
+        card.pageAfter.scripts.OnClick()
+    end
+    local catalogPage = card.meta.text
+    local function click(text)
+        for _,control in ipairs(card.actions) do
+            if control.shown and control.text:find(text,1,true) then
+                control.scripts.OnClick(control)
+                return
+            end
+        end
+        error("Missing action "..text)
+    end
+    click("Riverglades")
+    eq(card.TitleText.text,"Riverglades")
+    assert(card.copyText:find("Warcraft: Orcs & Humans",1,true))
+    assert(card.copyText:find("Cost of Honor",1,true))
+    click("Digging for Answers")
+    eq(card.TitleText.text,"Digging for Answers")
+    card.back.scripts.OnClick()
+    eq(card.TitleText.text,"Riverglades")
+    card.back.scripts.OnClick()
+    eq(card.TitleText.text,"Historie krain")
+    eq(card.meta.text,catalogPage)
+    card:Hide()
+    C_Map.GetAreaInfo = name
+    data[583],data[2878],data[3909],data[94727] = nil,nil,nil,nil
+end)
+
+test("reverse links find a follow-up even when the first quest only appears in the later requirement",function()
+    local adapter, ui = KH.Adapter, KH.UI
+    qdb.QuestPointers={[9011]=true,[9012]=true,[9013]=true}
+    data[9011]={name="Intro",zoneOrSort=17}
+    data[9012]={name="Later",preQuestGroup={9011},zoneOrSort=14,nextQuestInChain=9013}
+    data[9013]={name="Finish",zoneOrSort=8}
+    ui.OpenChain(9011)
+    eq(ui.questCard.TitleText.text,"Łańcuch questów")
+    drain()
+    eq(ui.questCard.TitleText.text,"Intro")
+    local rows,position=KH.QuestProgress.Chain(9013)
+    eq(#rows,3);eq(position,3);eq(rows[1].quest.id,9011);eq(rows[2].quest.id,9012)
+    eq(adapter.ChainIndexPending(),false)
+    qdb.QuestPointers=nil
+    data[9011],data[9012],data[9013]=nil,nil,nil
+    ui.questCard:Hide()
+end)
+
+-- Preview consumes the actual UI tree, geometry and texture UVs, not a second layout.
+local function zulfarrakFixture(ally)
+    local quests = {
+        [2768]="Divino-matic Rod", [2865]="Scarab Shells", [3042]="Troll Temper", [2846]="Tiara of the Deep",
+        [2770]="Gahz'rilla", [3520]="Screecher Spirits", [3527]="The Prophecy of Mosh'aru",
+        [2933]="Venom Bottles", [2934]="Undamaged Venom Sac", [2935]="Consult Master Gadrin", [2936]="The Spider God",
+        [2988]="Witherbark Cages", [2989]="The Altar of Zul", [2990]="Thadius Grimshade", [2991]="Nekrum's Medallion",
+        [96775]="Zum'rah's Head", [96770]="The Witch Doctor's Head",
+    }
+    for id, name in pairs(quests) do
+        local horde = id == 96775 or (id >= 2933 and id <= 2936)
+        local alliance = id == 96770 or (id >= 2988 and id <= 2991)
+        local race = ((horde and ally) or (alliance and not ally)) and 1 or 0
+        data[id] = {name=name,zoneOrSort=978,requiredRaces=race,questLevel=45}
+    end
+    data[3527].preQuestSingle = {3520}
+    local snapshot, inputs = KH.Adapter.Snapshot(), {}
+    for id in pairs(quests) do
+        local q = KH.Adapter.CardQuest(id, snapshot)
+        if q and q.status ~= "excluded" then inputs[#inputs+1] = q end
+    end
+    local summary = KH.Core.Summarize(inputs)
+    summary.zoneID, summary.zoneName, summary.loaded = 978, "Zul'Farrak", true
+    return summary, quests
+end
+
+test("first run offers languages without Questie and saves a shared selection", function()
+    local savedQuestie, prefs, settings = Questie, KronikaAzerothPreferences, KronikaHordySettings
+    local savedReload, reloaded = ReloadUI, false
+    Questie, KronikaAzerothPreferences, ReloadUI = nil, nil, function() reloaded = true end
+    local instance, send = freshSession(nil)
+    send("PLAYER_LOGIN")
+    eq(instance.Locale.Current(), "enUS")
+    eq(instance.UI.viewTabs[2].caption.text, "Overview")
+    assert(instance.UI.zoneError:find("Enable Questie and QuestieDB", 1, true))
+    eq(instance.UI.questCard.TitleText.text, "Language")
+    eq(instance.UI.questCard.actions[1].text, "English")
+    eq(instance.UI.questCard.actions[2].text, "Polski")
+    instance.UI.questCard.actions[2].action()
+    eq(KronikaAzerothPreferences.locale, "plPL"); eq(reloaded, true)
+    Questie, KronikaAzerothPreferences, KronikaHordySettings, ReloadUI = savedQuestie, prefs, settings, savedReload
+    drain()
+end)
+
+test("Ultra is unchecked on first open, and saving the default skips later prompts", function()
+    local prefs, settings = KronikaAzerothPreferences, KronikaHordySettings
+    KronikaAzerothPreferences = nil
+    local instance, send = freshSession(nil)
+    send("PLAYER_LOGIN")
+    eq(instance.UI.completionMode, nil)
+    instance.UI.questCard.actions[1].action()
+    eq(instance.UI.completionMode.option:GetChecked(), false)
+    instance.UI.completionMode.save.scripts.OnClick()
+    eq(KronikaAzerothPreferences.ultraCompletionist, false)
+    eq(instance.UI.completionMode:IsShown(), false)
+    local nextCharacter, login = freshSession({})
+    login("PLAYER_LOGIN")
+    eq(nextCharacter.UI.completionMode, nil)
+    drain()
+    KronikaAzerothPreferences, KronikaHordySettings = prefs, settings
+end)
+
+test("Ultra counts reviewed turn-ins once and preserves real and manual history per character", function()
+    local prefs, settings = KronikaAzerothPreferences, KronikaHordySettings
+    local savedRepeatable, savedCompleted = qdb.IsRepeatable, completedIDs
+    local zone = 405
+    local entries = {[5421] = "Fish in a Bucket", [7738] = "Perfect Yeti Hide",
+        [7735] = "Pristine Yeti Hide", [7726] = "Refuel for the Zapping",
+        [3567] = "To the Top", [7737] = "Gaining Acceptance",
+        [92067] = "Feeding Time!", [96246] = "Blackmaw Pouches"}
+    zoneMap[zone] = {}
+    for id, name in pairs(entries) do
+        data[id] = {name = name, zoneOrSort = zone, requiredRaces = id == 7735 and 1 or nil}
+        zoneMap[zone][id] = true
+    end
+    qdb.IsRepeatable = function(id) return entries[id] ~= nil and id ~= 92067 and id ~= 96246 end
+    KronikaAzerothPreferences = {locale = "plPL"}
+    local character = {zoneID = zone, visible = false, expanded = true}
+    local instance, send = freshSession(character)
+    send("PLAYER_LOGIN")
+    local ui = instance.UI
+    eq(ui.completionMode, nil)
+    SlashCmdList.KRONIKAHORDY("")
+    eq(ui.completionMode.option:GetChecked(), false)
+    eq(ui.summary.total, 0)
+    send("QUEST_TURNED_IN", 5421)
+    drain()
+    eq(character.firstTurnIns[5421], true)
+    ui.completionMode.option:SetChecked(true)
+    ui.completionMode.save.scripts.OnClick()
+    drain()
+    eq(ui.summary.total, 3)
+    eq(ui.summary.done, 1)
+    eq(ui.overallSummary.ultraCompletionist, true)
+    eq(instance.Adapter.CardQuest(92067).firstTurnIn, true)
+    eq(instance.Adapter.CardQuest(96246).group, "repeatable")
+    ui.QuestDetails(instance.Adapter.CardQuest(7738))
+    eq(ui.questCard.actions[1].text, "Oznacz jako zrobiony raz")
+    ui.questCard.actions[1].action()
+    eq(character.firstTurnIns[7738], "manual")
+    eq(instance.Adapter.Snapshot().completed[7738], nil)
+    eq(ui.summary.done, 2)
+    eq(ui.rows[1].quest.id, 92067)
+    eq(ui.questCard.actions[1].text, "Cofnij ręczne zaliczenie")
+    ui.questCard.actions[1].action()
+    eq(character.firstTurnIns[7738], nil)
+    eq(ui.summary.done, 1)
+    completedIDs = {1, 7738}
+    instance.Refresh()
+    eq(character.firstTurnIns[7738], true)
+    eq(ui.summary.done, 2)
+    completedIDs = savedCompleted
+    activeIDs[5421], readyIDs[5421] = true, true
+    instance.Refresh()
+    eq(ui.summary.readyAll, 1)
+    eq(#instance.Core.Filter(ui.summary, "remaining"), 1)
+    eq(instance.Core.Filter(ui.summary, "remaining")[1].id, 92067)
+    eq(#instance.Core.Filter(ui.summary, "ready"), 1)
+    eq(#instance.Core.Filter(ui.summary, "done"), 2)
+    activeIDs[5421], readyIDs[5421] = nil, nil
+    local reloaded, login = freshSession(character)
+    login("PLAYER_LOGIN")
+    eq(reloaded.UI.summary.done, 2)
+    eq(reloaded.UI.completionMode, nil)
+    reloaded.UI.modeButton.scripts.OnClick()
+    eq(reloaded.UI.completionMode.option:GetChecked(), true)
+    reloaded.UI.completionMode.option:SetChecked(false)
+    reloaded.UI.completionMode.save.scripts.OnClick()
+    drain()
+    eq(reloaded.UI.summary.total, 0)
+    eq(reloaded.UI.overallSummary.ultraCompletionist, false)
+    KronikaAzerothPreferences.ultraCompletionist = true
+    local other, otherLogin = freshSession({zoneID = zone})
+    otherLogin("PLAYER_LOGIN")
+    eq(other.UI.summary.done, 0)
+    eq(other.UI.summary.total, 3)
+    drain()
+    for id in pairs(entries) do data[id] = nil end
+    zoneMap[zone], qdb.IsRepeatable = nil, savedRepeatable
+    KronikaAzerothPreferences, KronikaHordySettings = prefs, settings
+end)
+
+test("a third catalog can use English fallback and regional guides have working English chapters", function()
+    KH.LocaleBundles.deDE = {name="Deutsch", strings={["zone.label"]="Gebiet"}}
+    assert(KH.Locale.Set("deDE"))
+    eq(KH.Locale.Text("zone.label"), "Gebiet")
+    eq(KH.Locale.Text("completion.title"), "What’s missing?")
+    assert(KH.Locale.Set("enUS"))
+    for id, original in pairs(KH.ZoneLore) do
+        local guide, fallback = KH.Locale.Guide("zones", id, original)
+        eq(fallback, false); eq(#guide.chapters, #original.chapters)
+        assert(guide.chapters[1].title ~= original.chapters[1].title)
+        eq(guide.chapters[1].quests, original.chapters[1].quests)
+    end
+    KH.Locale.Set("plPL")
+    KH.LocaleBundles.deDE = nil
+end)
+
+test("Zul'Farrak and completion use the correct faction and quest stage", function()
+    local savedFaction, savedCompleted = UnitFactionGroup, completedIDs
+    local ui = KH.UI
+    for _, faction in ipairs({"Horde", "Alliance"}) do
+        local ally = faction == "Alliance"
+        UnitFactionGroup = function() return faction end
+        local current = ally and 2991 or 2936
+        local ownHead = ally and "The Witch Doctor's Head" or "Zum'rah's Head"
+        local otherHead = ally and "Zum'rah's Head" or "The Witch Doctor's Head"
+        local ownChain = ally and "Nekrum's Medallion" or "The Spider God"
+        local otherChain = ally and "The Spider God" or "Nekrum's Medallion"
+        completedIDs = {2768}
+        activeIDs[current] = true
+        local summary, definitions = zulfarrakFixture(ally)
+        eq(summary.done, 1)
+        KH.Locale.Set(ally and "enUS" or "plPL")
+        ui.OpenGuide(summary)
+        local text = ui.questCard.copyText
+        assert(text:find(ownHead, 1, true)); assert(not text:find(otherHead, 1, true))
+        assert(text:find(ownChain, 1, true)); assert(not text:find(otherChain, 1, true))
+        assert(text:find(ally and "stair defense" or "Tablet of Theka", 1, true))
+        assert(text:find("Screecher Spirits", 1, true))
+        readyIDs[current] = true; ui.OpenGuide(summary)
+        assert(ui.questCard.copyText:find(ally and "Take the medallion back" or "Wróć do Master Gadrina", 1, true))
+        assert(not ui.questCard.copyText:find("Divino-matic Rod\nUkończone", 1, true))
+        ui.OpenCompletion(summary)
+        text = ui.questCard.copyText
+        assert(not text:find(otherHead, 1, true)); assert(not text:find(otherChain, 1, true))
+        assert(not text:find("Divino-matic Rod", 1, true))
+        activeIDs[current], readyIDs[current] = nil, nil
+        for id in pairs(definitions) do data[id] = nil end
+    end
+    KH.Locale.Set("plPL")
+    ui.questCard:Hide()
+    UnitFactionGroup, completedIDs = savedFaction, savedCompleted
+end)
+
+if EXPORT_PREVIEW then
+    if PREVIEW_QUEST == 978 then
+        local settings, prefs = KH.settings, KronikaAzerothPreferences
+        KronikaAzerothPreferences = {locale = "enUS"}
+        local en, send = freshSession(settings)
+        send("PLAYER_LOGIN"); drain()
+        KH = en
+        KronikaAzerothPreferences = prefs
+    end
+    KH.settings.expanded=true;KH.UI.loading=false;KH.UI.Layout()
+    local entries={
+        {93663,"Lost in Transit",35,"QUEST_LOG"},{1389,"Draenethyst Crystals",35,"QUEST_LOG",true},
+        {93429,"Blood of My Blood",35,"AVAILABLE"},{93430,"Taking the Bait Back",35,"COMPLETED"},
+        {93464,"The Visiting Mage",38,"NO_PREQUESTSINGLE"},{1393,"Galen's Escape",38,"AVAILABLE"},
+        {1392,"Noboru the Cudgel",39,"AVAILABLE"},{698,"Lack of Surplus",40,"COMPLETED"},
+        {1424,"Pool of Tears",43,"COMPLETED"},{1430,"Fresh Meat",44,"AVAILABLE"},
+        {2622,"The Missing Orders",50,"LEVEL_TOO_LOW"},{3512,"In Eranikus' Own Words",55,"LEVEL_TOO_LOW"},
+    }
+    local samples={}
+    for _,entry in ipairs(entries) do
+        local id,name,level,reason=unpack(entry)
+        data[id]={name=name,questLevel=level,zoneOrSort=8}
+        samples[#samples+1]=quest(id,reason=="COMPLETED",reason,
+            {name=name,level=level,requiredLevel=30,zoneOrSort=8,active=reason=="QUEST_LOG",readyForTurnIn=entry[5]})
+    end
+    data[93663].objectivesText={"Find the missing courier and deliver the shipment to The Harborage."}
+    data[93663].startedBy={{900001}}
+    data[93663].finishedBy={{900002}}
+    qdb.QueryNPCSingle=function(id,key)
+        local npcs={
+            [900001]={name="Dar",spawns={[8]={{44.7,57.2}}}},
+            [900002]={name="Magtoor",spawns={[8]={{26.0,31.4}}}},
+        }
+        return npcs[id] and npcs[id][key]
+    end
+    local s=KH.Core.Summarize(samples);s.zoneName="Swamp of Sorrows";s.zoneID=8;s.loaded=true
+    KH.UI.filter="all";KH.UI.searchText="";KH.UI.page=1
+    local overview=overviewFixture();overview.done,overview.total,overview.percent=415,2350,415/2350*100
+    overview.activeAll,overview.readyAll,overview.available,overview.blocked=5,5,364,1562
+    overview.optional,overview.repeatable,overview.excluded=69,423,5
+    KH.UI.overviewGroup="world";KH.UI.overviewQuery="";KH.UI.overviewPage=1
+    KH.UI.Update(s);KH.UI.UpdateOverall(overview)
+    for _,q in ipairs(s.rows) do if q.id==93663 then KH.UI.QuestDetails(q);break end end
+    if PREVIEW_QUEST == 187 or PREVIEW_QUEST == 583 then
+        local ids = {185, 186, 187, 188, 190, 191, 192, 193, 194, 195, 196, 197}
+        local series = {"Tiger Mastery", "Panther Mastery", "Raptor Mastery"}
+        local examples = {}
+        for index, id in ipairs(ids) do
+            local name = series[math.ceil(index / 4)]
+            local verb = index <= 2 and "COMPLETED" or index == 3 and "QUEST_LOG" or "AVAILABLE"
+            data[id] = {name = name, zoneOrSort = 33, questLevel = 31 + (index - 1) % 4 * 2}
+            examples[#examples + 1] = quest(id, index <= 2, verb, {name = name, zoneOrSort = 33,
+                level = data[id].questLevel, requiredLevel = 28, active = index == 3, readyForTurnIn = index == 3})
+        end
+        data[187].startedBy, data[187].finishedBy = {{715}}, {{715}}
+        data[187].preQuestSingle, data[187].nextQuestInChain = {186}, 188
+        data[583] = {name = "Welcome to the Jungle", questLevel = 31, zoneOrSort = 33,
+            startedBy = {{900003}}, finishedBy = {{900004}},
+            objectivesText = {"Speak with Hemet Nesingwary"}, nextQuestInChain = 185}
+        examples[#examples + 1] = quest(583, true, "COMPLETED", {
+            name = data[583].name, level = 31, requiredLevel = 28, zoneOrSort = 33,
+        })
+        local npcs = {
+            [715] = {name = "Ajeck Rouack", spawns = {[33] = {{35.6, 10.6}}}},
+            [900003] = {name = "Barnil Stonepot", spawns = {[33] = {{35.7, 10.5}}}},
+            [900004] = {name = "Hemet Nesingwary", spawns = {[33] = {{35.7, 10.8}}}},
+        }
+        qdb.QueryNPCSingle = function(id, key)
+            local npc = npcs[id]
+            return npc and npc[key] or nil
+        end
+        local stv = KH.Core.Summarize(examples)
+        stv.zoneID, stv.zoneName = 33, "Stranglethorn Vale"
+        KH.UI.Update(stv)
+        for _, q in ipairs(stv.rows) do if q.id == PREVIEW_QUEST then KH.UI.QuestDetails(q); break end end
+    end
+    if PREVIEW_QUEST == 0 then KH.UI.OpenCompletion(s) end
+    if PREVIEW_QUEST == 978 then
+        UnitFactionGroup = function() return "Horde" end
+        completedIDs, activeIDs, readyIDs = {3520, 2933, 2934, 2935}, {[2936]=true, [2770]=true}, {}
+        local zf = zulfarrakFixture(false)
+        KH.UI.Update(zf)
+        KH.UI.OpenGuide(zf)
+    end
+    function PREVIEW_WIDGETS(root)
+        local result={}
+        for _,w in ipairs(widgets) do
+            local p,visible=w,true
+            while p and p~=root do visible=visible and p.shown;p=p.parent end
+            if p==root then
+                local r=bounds(w,root)
+                local _,size=w:GetFont()
+                local scroll=w.parent
+                while scroll and scroll~=root and scroll.kind~="ScrollFrame" do scroll=scroll.parent end
+                local crop=scroll and scroll~=root and bounds(scroll,root)
+                local color=w.textColor
+                if w.parent and w.parent.caption==w then
+                    local font=w.parent.enabled==false and w.parent.disabledFont or w.parent.normalFont
+                    color=font and font.textColor or color
+                end
+                table.insert(result,{kind=w.kind,template=w.template,text=w.text,visible=visible,
+                    x=r.x,y=r.y,width=r.w,height=r.h,color=w.color,gradient=w.gradient,textColor=color,
+                    scrollRange=w.child and w.child.height-r.h,
+                    barColor=w.barColor,value=w.value,
+                    layer=w.layer,sublevel=w.sublevel,fontSize=size,justifyH=w.justifyH,wordWrap=w.wordWrap,
+                    spacing=w.spacing,buttonCaption=w.parent and w.parent.caption==w,scrollBounds=crop and {crop.x,crop.y,crop.w,crop.h}})
+            end
+        end
+        return result
+    end
+    PREVIEW_KH=KH
+end
+
+print(string.format("PASS: %d checks (Lua %s)",count,_VERSION))

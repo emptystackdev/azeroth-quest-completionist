@@ -1,0 +1,4 @@
+/dist/
+/addon/.testdeps/
+__pycache__/
+*.py[cod]

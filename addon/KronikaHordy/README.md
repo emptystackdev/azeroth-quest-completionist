@@ -1,0 +1,180 @@
+# Azeroth Quest Completionist — postęp questów w WoW: Forever
+
+Wersja 0.13.0-beta.7. **Strefa** pokazuje questy, postęp i przewodnik wybranej strefy, **Ogólnie** postęp postaci i przegląd stref, a **Questy** zaległe zadania z bazy Questie.
+
+## Install and open
+
+1. Install the **WoW: Forever** editions of **Questie** and **QuestieDB**.
+2. Extract the `KronikaHordy` folder into `World of Warcraft\_forever_\Interface\AddOns` and enable the addons at character selection.
+3. Use `/aqc` to open the addon. Select **English** or **Polski** on first launch. Use the language button or `/aqc language` to change it later. The same selection applies to every character.
+
+**To 100%** shows the quests still needed in the selected zone and explains requirement gates. Quest availability and locations come from Questie.
+
+Use **Report a bug** on any quest card to preview the diagnostic text and open the GitHub form from the displayed address. Paste the report into the form and describe what you saw in game. The report includes the quest ID, status, addon versions, faction, class and level. The player chooses what to post. [Quest report form](https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml)
+
+**Ultra Completionist** is offered on first open and starts unchecked. The **Mode** button lets you change it for your account. It adds the first turn-in of reviewed repeatables to the Missing lists and progress percentages. Each character keeps their own progress. If the game has no record of an earlier turn-in, you can mark it from the quest card and undo that manual mark later.
+
+The review covered all 6,098 quest records in QuestieDB 1.1.10 for Forever, including 908 repeatable or scheduled records. The initial selection covers 28 quest IDs, including Fish in a Bucket, the Feralas yeti hides, The Medallion of Faith, Healthy Dragon Scale and the Dire Maul librams. Each character receives only the entries their faction and class can do. Scheduled tasks, repeat copies of standard quests, consumable or reputation exchanges without a distinct objective, transport and item replacements stay out. Entries depending on unconfirmed raid or world event releases also stay out. The reviewed IDs are in `Core.firstTurnInQuests`.
+
+The **Guide** covers preparation, in-dungeon pickups and follow-ups for all 28 dungeons in the Forever Dungeon Journal catalog. The dungeon plans are available in English and Polish. This beta adds 350 Polish quest descriptions and covers every quest linked in those plans. The English interface displays Questie’s objective, start and turn-in data.
+
+The six Shaper’s Terrace objectives now count under the instance. The two unreleased Krol’dok No More! escorts and the Riverglades REUSEME placeholder are no longer required for completion. [Krol’dok quest data](https://www.60.tools/quests/95056-kroldok-no-more) · [All The Things in-game verification](https://github.com/ATTWoWAddon/AllTheThings/releases/tag/5.4.15)
+
+The **What to do** section of selected quest cards includes practical instructions in English and Polish. The Maraudon and Alcaz Prison guides list what to collect before the run and which quests start on site.
+
+The ZIP uses the existing addon folder name, so updating keeps each character’s saved settings. If Kronika opens with a Questie message, make sure Questie and QuestieDB are enabled, then use `/reload`.
+
+## Lokalizacja · localization
+
+Each UTF-8 JSON file in `addon/locales/` supplies one language. Copy `enUS.json` to a new locale file, such as `deDE.json`. Set `name` to the language’s display name and translate the **values** in `strings`. Keep the keys and formatting placeholders such as `%d` unchanged. Missing interface strings fall back to English.
+
+The optional `quests` section holds original descriptions and tips by quest ID. The `zones` section holds translated chapters by area ID, in the same order as in `ZoneLore.lua`. The `stories` section uses the first linked quest ID in each entry of `QuestStories.lua` and carries a title and ordered chapters. Existing quest links and sources are reused.
+
+Run `python addon/build_locales.py` from the repository root to regenerate the Lua catalog. To build an installable archive, run `python addon/build_locales.py --package KronikaHordy.zip`. The language picker reads the generated catalog and picks up new languages automatically.
+
+## Kompendium
+
+- **Karta questa** pokazuje autorski opis **O co chodzi** lub **Kontekst wątku**, gdy zadanie ma taki wpis w Kronice. **Co zrobić** zbiera cel i postęp, a miejsce oddania pojawia się wyżej dla zadań gotowych do oddania. **Tekst zadania po polsku** jest dostępny, gdy Forever Rosetta Stone ma opis dla danego ID. Przy lukach katalogu Kronika pokazuje także własne krótkie notatki.
+- **Grant’s Shield (#79362)** i **Silvia’s Sword (#79363)** w Duskwood są zadaniami Przymierza. Rozpoczynają się z przedmiotów zdobytych z duchów, a oddaje się je u Sirry Von’Indi w Darkshire. Wersja 0.11.1 koryguje przypisanie obu zadań w listach i licznikach Kroniki. [Dane All The Things dla Forever](https://www.curseforge.com/wow/addons/all-the-things/files/9730436/additional-files)
+- Pakiet 0.11.0 dodaje 598 opisów, obejmujących obie frakcje i zadania wspólne. Są to Arathi Highlands (61), Azshara (91), Blackrock Mountain (15), Dustwallow Marsh (68), Hillsbrad Foothills (59), Loch Modan (49), Redridge Mountains (42), Silverpine Forest (50), Western Plaguelands (95) i Wetlands (68). Pominięto sześć wpisów w Dustwallow Marsh oznaczonych jako NYI lub przeznaczonych do dialogu (#1263, #1272, #1281, #1283, #1289, #1390). Legends of the Earth (#636) czeka na dane o celu lub treści zadania. [Dane questów z klienta](https://everfor.gg/quests/data/) · [Katalog danych gry](https://legacyofwarcraft.com/db/forever/quests/index.html)
+- Badlands (48), Blasted Lands (40), Alterac Mountains (27), Burning Steppes (36), Felwood (94), Desolace (89), Un’Goro Crater (62), Moonglade (15), Winterspring (73) i Shen’dralas (39) mają razem 523 autorskie opisy, w tym 520 dodanych w tym pakiecie. Przegląd obejmuje zadania obu frakcji z QuestieDB 1.1.7, zrzutu klienta i katalogu danych gry. Clandestine Chemistry #82060 czeka na opis zadania w źródłach. [Dane questów z klienta](https://everfor.gg/quests/data/) · [Katalog danych gry](https://legacyofwarcraft.com/db/forever/quests/index.html)
+- **Riverglades** ma 173 autorskie opisy po polsku, w tym osobne karty obu etapów **Biting the Hand**. Kolejne 14 opisów należy do **Krol’dok Stronghold**. Pokrycie sprawdzono dla Hordy, Przymierza i zadań wspólnych. Pominięto wpisy techniczne #95331, #98426 i #95056. [Dane questów z klienta 1.60.1.71139](https://everfor.gg/quests/data/) · [Katalog Riverglades](https://legacyofwarcraft.com/db/forever/quests/riverglades.html)
+- **Postęp Riverglades** uwzględnia m.in. **Clear ’em Out** Gelindy. Kronika uzupełnia kategorię siedmiu zadań z brakującym polem w QuestieDB 1.1.7. O wykonaniu nadal decyduje stan z gry.
+- **The Hinterlands** ma 69 polskich opisów fabularnych, a **Searing Gorge** 37. Obejmują warianty frakcji, powtarzalne zadania i te same tytuły w różnych etapach. Część rekordów z katalogu Blizzard jest nieobecna w QuestieDB 1.1.7. Wpis #93162 pominięto, ponieważ jego tekst wskazuje na odrębny wątek Blackmaw. [The Hinterlands](https://legacyofwarcraft.com/db/forever/quests/the-hinterlands.html) · [Searing Gorge](https://legacyofwarcraft.com/db/forever/quests/searing-gorge.html)
+- **Feralas** ma 107 polskich opisów, a **Tanaris** 101. Uwzględniono zadania obu frakcji, kolejne etapy o wspólnych tytułach oraz wpisy związane z Ahn’Qiraj. O dostępności zadań dla postaci nadal decyduje gra i baza Questie. [Feralas](https://legacyofwarcraft.com/db/forever/quests/feralas.html) · [Tanaris](https://legacyofwarcraft.com/db/forever/quests/tanaris.html)
+- Kliknięcie wiersza oznaczonego **Mapa ›** dodaje punkty rozpoczęcia, celów lub oddania na mapie. Jeżeli NPC ma trasę w Questie, Kronika pokazuje kilka punktów na tej trasie. Z TomTom karta dodaje do sześciu punktów w jednym obszarze, a z mapą klienta jeden, jeśli mapa obsługuje waypointy. Gdy klient odrzuci punkt, na karcie pojawia się komunikat.
+- **Pełny łańcuch** na karcie zadania pokazuje etapy i odnogi znalezione w Questie, wymagania wybranego etapu, status postaci i miejsce rozpoczęcia, jeśli różni się od kategorii. Przy pierwszym otwarciu Kronika indeksuje powiązania w małych porcjach. Na rozległych rozgałęzieniach jedna karta pokazuje do 120 wpisów. **Wstecz** wraca do poprzedniej karty.
+- **Strefa → Do 100%** pokazuje zadania wliczane do postępu, które jeszcze nie zostały oddane. Przy blokadach karta podaje dostępne szczegóły, m.in. wymagany etap z innej strefy, poziom albo próg reputacji. **Pominięte i zamknięte warianty** pokazują zadania z rozpoznaną blokadą, np. Valik po oddaniu Infiltration. Wpisy z tej listy korzystają z dotychczasowych reguł liczenia.
+- **Strefa → Przewodnik** otwiera historię wybranego miejsca. Każdy z 52 przewodników ma polskie rozdziały, źródła i odnośniki do związanych z nimi zadań, gdy Questie zna ich ID. Powiązania z grami i książkami opisują wydarzenia istotne dla wątków w Forever.
+- **Ogólnie → Historie krain** pokazuje wszystkie przewodniki oraz stan autorskich opisów poszczególnych questów. Gotowy pakiet oznacza przegląd całej puli zadań krainy w obu frakcjach w momencie jego przygotowania. Opisy wybranych questów są wykrywane według kategorii zainstalowanego QuestieDB i korekt Kroniki. Wszystkie 51 krain z własnymi pulami zadań ma gotowe pakiety. Deadwind Pass ma przewodnik i w QuestieDB 1.1.9 nie ma własnej puli questów.
+- W instancji **Strefa → Przewodnik** otwiera checklistę przygotowań, zadań przed wejściem, rozpoczęć w środku, dalszych etapów i zadań do oddania. Karta wejścia ma waypoint, gdy Questie podaje współrzędne. Forever Dungeon Journal może uzupełnić checklistę o dodatkowe ID.
+- Przewodnik **Uldamanu** pokazuje kolejny krok naszyjnika Hordy według postępu postaci. Wskazuje moment powrotu do Kargath z dziennikiem, źródła trzech klejnotów i źródła mocy oraz trasę oddania. Obie frakcje dostają też instrukcję aktywacji Dysków Norgannona i checklistę zadań. [Dziennik paladyna](https://www.wowhead.com/forever/quest=2318/translating-the-journal) · [Klejnoty i źródło mocy](https://www.wowhead.com/forever/item=7716/shattered-necklace) · [Dyski Norgannona](https://www.wowhead.com/forever/quest=2278/the-platinum-discs)
+- Dodano 562 polskie opisy w Darnassus, Darkspear Islands, Durotarze, Mulgore, Teldrassil, Thousand Needles, Thunder Bluff, Tirisfal Glades, Undercity i Westfall. Uwzględniono też zadania z mniejszych okolic przypisane tym krainom w Questie. Uwzględniono zadania obu frakcji, warianty PvP i oddawanie ksiąg. Pokrycie porównano z QuestieDB 1.1.9 i eksportem danych klienta Forever. [Dane questów z klienta](https://everfor.gg/quests/data/)
+- Kolejne 527 opisów obejmuje The Barrens, Stonetalon Mountains, Stranglethorn Vale, Duskwood i Eastern Plaguelands. Wśród nich są łańcuchy Venture Co., Kurzena i Yenniku, historia Darrowshire oraz warianty zadań Argent Dawn. [Dane questów z klienta](https://everfor.gg/quests/data/)
+- Elwynn Forest z Northshire oraz Darkshore mają łącznie 161 nowych opisów, od tropów Defias po dawne osady nocnych elfów.
+- Ostatnia partia dodaje 938 opisów w Ashenvale, Dun Morogh, Ironforge, Mount Hyjal, Orgrimmarze, Silithus, Stormwind i Zephras Isle. Przegląd dotychczasowych pakietów uzupełnił 75 dalszych wpisów, w tym zadania z Uldamanu w puli Badlands. [Dane questów z klienta](https://everfor.gg/quests/data/)
+- **Kronika wątków** ma 34 polskie historie z odnośnikami do questów i źródeł. Otworzysz je z przewodnika albo z karty powiązanego zadania. Odniesienia do książek Warcrafta sięgają do Przez Mroczny Portal włącznie.
+
+Do wyświetlania katalogu tłumaczeń zainstaluj i włącz Forever Rosetta Stone z dołączonym polskim pakietem danych. Kronika odczytuje `plPL` nawet wtedy, gdy interfejs gry jest po angielsku. Wybierz `/frs api on` i `/reload`, jeśli chcesz używać Rosetta Stone jako samej bazy. [Forever Rosetta Stone v1.10.3](https://github.com/rphlmr/forever-rosetta-stone/releases/tag/v1.10.3) · [Dokumentacja API](https://github.com/rphlmr/forever-rosetta-stone/blob/main/docs/api.md)
+
+Pokrycie sprawdzono względem 6087 rekordów w QuestieDB Forever 1.1.7. Polski opis lub cel w Rosetta Stone v1.10.3 ma 5985, a dla pozostałych 102 Kronika ma własną notatkę. Liczby obejmują rekordy wszystkich frakcji i klasy, w tym techniczne. Liczba dostępnych zadań zależy od postaci i zmian w danych.
+
+## Wygląd i obsługa
+
+Ciemna oprawa i złote akcenty wyróżniają nagłówki, aktywne zakładki i pasek postępu. Pod tytułem karty widać strefę, ID, status i wymagany poziom. Miejsca na mapie, wątki i kolejne etapy otwierają się po kliknięciu wiersza. Czcionka Noto Serif obsługuje polskie znaki. Wielkość panelu ustawisz komendą `/kh skala`.
+
+Wersja 0.3.0 zachowuje reguły liczenia: `Core.lua` jest identyczny bajtowo z wersją 0.1.5. Adapter rozszerzono o podsumowania kategorii z tego samego odczytu co wynik ogólny. Każdy quest odczytywany jest tylko raz w pełnym skanie; agregacja stref także ustępuje miejsca grze. Ustawienia postaci są zachowane, a wybrana zakładka zapamiętywana osobno dla każdej postaci.
+
+- `/aqc` — pokaż lub ukryj panel. Aliasami są `/kh` i `/kronika`.
+- Przeciągnij nagłówek, aby ustawić panel przy środku ekranu. **Przypnij** blokuje przesuwanie.
+- **Strefa** — pasek i liczniki wybranej strefy. Zmiana strefy nie zmienia liczb w sekcji Ogólnie.
+- **Pokaż listę** — lista z zakładkami Braki, Do oddania, Zrobione, Pozostałe i Wszystkie. Nagłówek „Questy strefy” przypomina, której strefy dotyczy lista.
+- **Do oddania** — questy wybranej strefy nadal w dzienniku, z celami ukończonymi według klienta gry. Są na początku listy i mają osobny licznik. Zakładka obejmuje też przyjęte skierowania i questy powtarzalne gotowe do oddania.
+- **Ogólnie** — osobna zakładka z globalnym paskiem i licznikami W toku, Do oddania, Dostępne oraz Warunki. Pod nimi są **Strefy**, **Dungeony** i **Pozostałe** (klasa, profesje, PvP, wydarzenia i kategorie nierozpoznane). Grupowanie pochodzi z metadanych zainstalowanego Questie Forever, nie ze stałej listy instancji Classica. Kategoria dungeonów Questie obejmuje także raidy; nie jest katalogiem wszystkich dostępnych instancji.
+- Przegląd pokazuje ukończone główne questy / wszystkie główne questy i procent, od ukończonych stref do najmniejszego postępu. Niepełne dane i brak głównych questów trafiają na koniec, z kreską zamiast procentu. Wyszukiwanie po nazwie/ID, 8 pozycji na stronę. Procent dungeonów dotyczy questów, nie zabicia bossów.
+- **Questy** pokazują nieukończone zadania postaci od najniższego poziomu questa. Poziomy nieznane i skalowane są na końcu. Wszystkie braki obejmują także zadania w dzienniku i z brakującymi warunkami oraz nieukończone skierowania i powtarzalne. **Do wzięcia teraz** zostawia questy uznane za dostępne przez Questie i spoza dziennika. Lista korzysta z tego samego skanu co **Ogólnie**, deduplikuje questy i pozwala szukać po nazwie lub ID. Pokazuje 10 zadań na stronę.
+- Kliknięcie pozycji przeglądu poza walką otwiera jej aktualną listę **Braki**, bez poprzedniego tekstu wyszukiwania. Samo przełączenie zakładek zachowuje ustawienia widoku strefy i nie wymusza skanu. Zwykła lista questów nadal ma 10 pozycji na stronę oraz wszystkie dotychczasowe filtry, szczegóły, linki do czatu i raport.
+- Kolejne odświeżenia zachowują liczby i wiersze do ukończenia pełnego odczytu; walka przerywa skan, nie publikuje częściowego wyniku. Pierwszy odczyt i rzeczywiste błędy mają komunikaty. Niepełne flagi ukończenia nie są przedstawiane w przeglądzie jako 0% ani 100%.
+- Kliknij nazwę strefy, aby wybrać inną. **Śledź bieżącą strefę** przywraca automatyczną zmianę.
+- Przy uruchomieniu gry lub `/reload` panel pokazuje **Ładowanie danych…**, a wybór strefy (także `/kh strefa`) jest zablokowany do pierwszego poprawnego odczytu. Lista pozostaje zwinięta podczas ładowania; zapisane rozwinięcie i strefa wracają automatycznie po odczycie. Start w walce czeka na jej zakończenie. Błąd odczytu ma osobny komunikat i można ponowić odczyt przyciskiem **Odśwież**. Jeżeli baza stref jest już gotowa, ale bieżącej lokacji nie udało się rozpoznać, wybór ręczny staje się dostępny.
+- Wyszukiwarka filtruje po nazwie lub ID questa.
+- Najedź na zadanie, aby zobaczyć status, minimalny poziom i pierwszy punkt startowy. **Kliknięcie nazwy otwiera kartę questa**, zarówno w **Strefie**, jak i w **Questach**. Karta pokazuje warunki, początek, cele i źródła przedmiotów, oddanie i dalsze etapy według Questie. Przyjęte zadania mogą też pokazać postęp celów z gry. Shift+klik wstawia link do otwartego czatu, jeżeli klient potrafi go utworzyć.
+- Użyj **Treść do skopiowania**, aby zaznaczyć zawartość karty razem ze źródłem.
+- **Raport** otwiera tekst do skopiowania przez Ctrl+C. Można przekazać go do dalszego audytu strefy.
+
+| Komenda | Działanie |
+| --- | --- |
+| `/aqc skala 0.85` | Skala panelu od 0.6 do 1.5 |
+| `/aqc strefa` | Wybór strefy |
+| `/aqc auto` | Śledzenie bieżącej strefy |
+| `/aqc reset` | Przywrócenie położenia i skali oraz pokazanie panelu |
+| `/aqc raport` | Raport wybranej strefy |
+| `/aqc debug` | Ostatni błąd odczytu, jeżeli wystąpił |
+| `/aqc language` | Wybór języka |
+
+Pozycja, skala, przypięcie, widoczność, rozwinięcie i wybrana strefa zapisują się osobno dla postaci. Statusy są odczytywane dla aktualnie zalogowanej postaci. Panel odświeża się po zmianach questów; podczas walki odkłada skan do jej końca.
+
+W obu sekcjach **W toku** oznacza przyjęte zadania z niewykonanymi jeszcze celami, a **Do oddania** — przyjęte zadania z gotowymi celami. Te dwa liczniki uwzględniają również aktywne skierowania i questy powtarzalne. **Dostępne** to główne zadania możliwe do przyjęcia według Questie; **Warunki** to główne zadania z niespełnionym wymaganiem, np. poziomem lub prerekwizytem. Skierowania, powtarzalne i inne warianty mają osobny wiersz. Brak odczytu pokazuje kreskę, a nie fałszywe zero.
+
+Nieprzyjęte zadania wymagające nieznanej profesji są poza listami i licznikiem postępu. Zadania przyjęte lub ukończone pozostają w Kronice po zmianie profesji. Przy znanej profesji wymagany próg umiejętności lub ranga nadal pojawiają się jako warunek.
+
+## Co oznacza procent
+
+**Ukończone główne questy / główne questy strefy według bazy Questie dla danej klasy i rasy.** „Główne” oznacza tutaj zadania w podstawowym liczniku, a nie wyłącznie główny wątek fabularny.
+
+- Ukończenie pochodzi z flag gry lub zdarzenia oddania questa w bieżącej sesji. Sama sugestia Questie, że wcześniejszy etap jest ukończony, nie wystarcza.
+- Quest aktywny w dzienniku pozostaje aktywny nawet przy fladze ukończenia `false`.
+- **Do oddania** wynika z osobnego odczytu `C_QuestLog.IsComplete` i obecności questa w dzienniku. Wykonane cele nie podbijają procentu; quest przechodzi do ukończonych po oddaniu. Przyjęte ponownie zadanie powtarzalne zachowuje aktualny stan mimo historycznej flagi ukończenia.
+- Skierowania oznaczone przez Questie jako breadcrumbs są osobno, poza procentem — zgodnie z preferencją użytkownika. Nie są automatycznie zaliczane.
+- Zadania powtarzalne oraz niedostępne warianty są osobno. Wyższy wymagany poziom, brak prerekwizytu czy profesji nie usuwa zadania z podstawowego licznika.
+- Brak wiarygodnego odczytu oznacza **Do sprawdzenia**, nie ukończenie. Pusta lista nie pokazuje 100%.
+- **Do wzięcia wg Questie** i **Niedostępne wg Questie** są ocenami bazy; rzeczywista dostępność u NPC może się różnić.
+
+To wskaźnik questów znanych bazie, nie gwarancja ukończenia całej zawartości Forever ani odpowiednik achievementu eksploracji. Questie może mieć brakujące zadania, błędne warunki i inną klasyfikację stref. Questy klasowe, profesyjne, wydarzenia i dungeony mogą mieć własne kategorie w wyborze stref. Zaklasyfikowanie jako breadcrumb nie dowodzi, że zadanie nie ma ciekawej nagrody — ważne wyjątki trzeba przejrzeć w zakładce Pozostałe. Ta wersja nie ma ręcznych wyjątków licznika.
+
+Pasek **Ogólnie** stosuje te same zasady do unii wszystkich kategorii bazy dla klasy i rasy tej postaci. Każde ID questa liczy się tylko raz; nie jest to średnia procentów stref ani suma ich liczników. Nie obejmuje eksploracji, kolekcji ani Legacy. Odczyt działa porcjami po najwyżej 40 questów, przerywa się podczas walki i wznawia po niej. Wynik może pojawić się chwilę później niż wynik strefy. Zmiana gotowości do oddania odświeża też ogólne liczniki, nawet bez przyjęcia ani oddania żadnego questa. Zwykłe zdarzenia dziennika bez zmiany przyjętych/oddanych questów ani ich gotowości nie wywołują ponownego pełnego skanu. **Odśwież** pozwala zażądać ponownego przeliczenia obu pasków.
+
+Raport nie importuje się automatycznie do aplikacji ani Markdown. Addon nie zmienia ręcznie potwierdzonego postępu projektu.
+
+## Instalacja
+
+1. Wypakuj folder `KronikaHordy` do `World of Warcraft\_forever_\Interface\AddOns`.
+2. Sprawdź, czy plik znajduje się bez dodatkowego poziomu folderów: `AddOns\KronikaHordy\KronikaHordy.toc`.
+3. Przy następnym pełnym uruchomieniu gry włącz **Azeroth Quest Completionist**, **Questie** i **QuestieDB** na liście addonów.
+4. Zaloguj się i wpisz `/aqc`, jeśli panel jest schowany. Po pierwszej instalacji uruchom klienta ponownie, żeby wykrył folder addonu.
+
+Wyłączenie Kroniki na liście addonów przywraca poprzedni zestaw interfejsu. Instalacja nie wymaga edycji plików Questie.
+
+## Zgodność i weryfikacja
+
+Przygotowano dla **WoW: Forever, Interface 16001**, na podstawie lokalnego **Questie 12.16.0**. Integracja używa jego API gotowości/zdarzeń oraz wewnętrznych modułów bazy, stref i dostępności. Aktualizacja Questie zmieniająca te interfejsy może wymagać aktualizacji Kroniki. Inne wersje WoWa są odrzucane.
+
+Testy w Lua 5.1 obejmują liczenie procentów, nieznane flagi, opcjonalne skierowania, powtarzalność, rozłączne warianty, filtrowanie klasy/rasy, opóźniony odczyt po oddaniu, ładowanie Questie, zmianę strefy, panel, raport i odświeżanie po walce. Sprawdzane są także niezależne liczniki strefy i postaci, zmiana gotowości celów bez zmiany ID w dzienniku, przejście „Do oddania” → ukończone, filtr, deduplikacja ogólnego postępu, porcjowanie skanu, przerwanie oraz wznowienie po walce i brak zbędnych skanów przy zwykłych aktualizacjach dziennika. Testy startu obejmują opóźnioną gotowość Questie, blokadę przycisku i komendy wyboru strefy, zachowanie ustawień, start w walce, błędy pierwszego odczytu i ponowienie oraz nierozpoznaną lokację przy działającej lub uszkodzonej bazie stref. Test rejestracji komend odrzuca przestarzałe zdarzenie `QUEST_QUERY_COMPLETE`. Testy czcionki obejmują wszystkie stany przycisków, nagłówki, pola tekstowe i osobny tooltip, bez modyfikacji globalnych fontów gry. Dodatkowy test sprawdza kodowanie UTF-8 oraz faktyczne mapowanie glifów w dołączonym pliku TTF: pełny polski alfabet i pozostałe znaki spoza ASCII użyte w kodzie. Interfejs klienta jest w testach symulowany. **Testy nie zastępują sprawdzenia wyglądu i zdarzeń w uruchomionej grze.**
+
+Wersja 0.2.3: boczny margines treści zwiększony z 26 do 36 jednostek. Nagłówki Strefa/Ogólnie, liczniki, paski, lista zadań i kontrolki mają wspólne wyrównanie. Więcej odstępu także w wyborze strefy i oknie szczegółów/raportu. Dopasowano szerokości do tej samej wielkości okien, pozostawiono 10 questów na stronę i wszystkie dotychczasowe funkcje. 52 dotychczasowe testy przeszły; obejrzano podglądy obu rozmiarów panelu i okien pomocniczych. Aktualizacja po /reload.
+
+Wersja 0.2.2: po pierwszym odczycie ogólny pasek, liczniki i wiersz dodatkowy pozostają widoczne podczas kolejnych skanów. Komunikaty Obliczanie i Odświeżenie po walce są pokazywane tylko bez wcześniejszego wyniku; rzeczywiste błędy nadal są sygnalizowane. Imię i nazwisko postaci odczytywane są przez UnitNameUnmodified oraz RegionalUniqueNamesEnabled, jak w zainstalowanym Questie Journey/AceDB, z bezpiecznym fallbackiem do UnitName. Pełny nick trafia do nagłówka i raportu. Tytuł i nazwa postaci mają wspólny środek na sztandarze. Testy obejmują stabilność wszystkich wartości podczas skanu, zmianę wyniku po zakończeniu, przerwę na walkę, pierwszy odczyt i błędy, pustą bazę, nazwiska, fallback i centrowanie. Aktualizacja po /reload.
+
+Wersja 0.2.1: poprawiono zgłoszone na zrzutach z gry rozciąganie pionowych boków oraz cięcie dolnych narożników. Boki powtarzają odcinki w stałej skali; końcówka jest przycinana, a tekstury są ponownie używane przy zwijaniu. Osobne cięcia dolnej ramy obejmują całe ozdobne narożniki. Zwiększono dolny margines widoku zwiniętego i okien pomocniczych, przesunięto paginację oraz stopkę poza narożniki. Testy dodatkowo sprawdzają proporcje tekstur przy różnych wysokościach, brak szczelin, ponowne użycie regionów i odstępy od narożników. Obejrzano podgląd z drzewa Lua; poprawka w uruchomionej grze wymaga sprawdzenia po /reload. Grafika TGA, logika i ustawienia pozostają bez zmian.
+
+Wersja 0.2.0: nowa oprawa Hordy z osobnym modułem `Skin.lua`, teksturą TGA i wyróżnieniem wybranej zakładki. Zachowane wszystkie filtry, dwie sekcje postępu, wyszukiwanie, paginacja, tooltipy, szczegóły, raport, przypinanie, skala, ustawienia i stan ładowania. Dodatkowe testy sprawdzają kotwiczenie grafiki i granice kontrolek po rozwinięciu, aktywną zakładkę oraz zamykanie okien. Obejrzano podgląd geometrii wygenerowany z drzewa kontrolek Lua; natywne kontrolki są w nim przybliżone. Wygląd w uruchomionym kliencie wymaga sprawdzenia przez użytkownika. Po aktualizacji użyj `/reload`; jeżeli klient nie wczyta nowych plików graficznych, zamknij grę i uruchom ją ponownie. Paczka 0.1.5 w projekcie pozostaje kopią poprzedniej wersji.
+
+Wersja 0.1.5: dodano osobny stan ładowania danych przy starcie. Wybór strefy odblokowuje się po pierwszym poprawnym odczycie, a błędy są odróżnione od oczekiwania na Questie. Aktualizacja po `/reload`.
+
+Wersja 0.1.4: wydzielono sekcje Strefa i Ogólnie z własnymi paskami i czterema licznikami. Dodano nagłówek zakresu listy. Ogólne „Do oddania” reaguje także na wykonanie celów, bez konieczności oddawania lub przyjmowania zadania. Aktualizacja po `/reload`.
+
+Wersja 0.1.3: dodano status, licznik i zakładkę „Do oddania” oraz osobny pasek ogólnego postępu questów aktualnej postaci. Aktualizacja po `/reload`.
+
+Poprawka 0.1.2: po zgłoszeniu niewidocznych polskich znaków dodano czcionkę Noto Serif do nagłówków, etykiet, przycisków (zwykłych, podświetlonych i wyłączonych), wyszukiwarek, tooltipów i raportu. Kodowanie plików było poprawne. Weryfikacja wyświetlania w kliencie wymaga `/reload` i sprawdzenia np. „Postęp strefy”, „Odśwież”, „Pozostałe”.
+
+Poprawka 0.1.1: usunięto rejestrację przestarzałego zdarzenia, która mogła zatrzymać ładowanie przed utworzeniem komend `/kronika` i `/kh`. Komendy są teraz rejestrowane przed subskrypcjami zdarzeń. Aktualizacja istniejącej instalacji wymaga `/reload`; ponowne wykrywanie folderu nie jest potrzebne.
+
+Pierwsza kontrola w grze: porównać kilka znanych ukończonych i aktywnych questów z listą; sprawdzić Barrens i ukończoną strefę; oddać zadanie i zobaczyć odświeżenie; sprawdzić długie nazwy, przeciąganie, przypięcie i skalę na monitorze ultrawide. Rozbieżności można przekazać raportem wraz z ID questa.
+
+Kod testów jest w projekcie w `addon/tests`; do uruchomienia służy `python addon/tests/run.py` z pakietem `lupa` dostępnym w Pythonie lub `addon/.testdeps`. Folderów testowych nie należy kopiować do gry.
+
+## Źródła integracji
+
+Podstawą jest zainstalowany wariant Forever, nie baza standardowego Classica. Questie i jego dane pozostają osobną zależnością; paczka Kroniki ich nie zawiera.
+
+- [Questie: wariant Forever](https://github.com/Questie/Questie/blob/master/Questie_Forever.toc)
+- [Questie: baza i dostępność](https://github.com/Questie/Questie/blob/master/Database/QuestieDB.lua)
+- [Questie: grupowanie stref](https://github.com/Questie/Questie/blob/master/Database/Zones/zoneDB.lua)
+- [Questie: gotowość API](https://github.com/Questie/Questie/blob/master/Public/RegisterOnReady.lua)
+- [Questie: zdarzenia questów](https://github.com/Questie/Questie/blob/master/Public/RegisterForQuestUpdates.lua)
+- [QuestieDB: dane Forever](https://github.com/Questie/QuestieDB/tree/master/data/Forever)
+- [Blizzard: krainy WoW: Forever](https://worldofwarcraft.blizzard.com/en-us/news/24315820/)
+- [Blizzard: nowe dungeony WoW: Forever](https://worldofwarcraft.blizzard.com/en-us/news/24301455/)
+
+### Dołączona czcionka
+
+Noto Serif Regular, Copyright 2018 The Noto Project Authors. Statyczny plik TTF pobrano z [oficjalnego repozytorium Noto Fonts](https://github.com/notofonts/noto-fonts/blob/main/hinted/ttf/NotoSerif/NotoSerif-Regular.ttf); pozostaje niezmodyfikowany. Licencja SIL Open Font License 1.1 znajduje się w `Fonts/OFL.txt`. Przy kopiowaniu addonu należy zachować cały folder `Fonts`.
+
+### Grafika
+
+
+### Do późniejszego audytu
+
+- Exploring the Horde #93739: użytkownik widzi na Trollu status „Brak warunku”, z poprzednikiem Welcome to Azeroth #95350. [Baza Forever](https://db.icy-veins.com/wow-forever/quests/95350) oznacza poprzednika jako zadanie Windshaper Skyborne. Potrzebny audyt ograniczeń rasowych odziedziczonych przez chain; nie traktować obecnego statusu jako dowodu dostępności dla Trolla. W 0.2.0 nie zmieniono klasyfikacji ani mianownika postępu.
+
+Wersja 0.3.0: osobne zakładki Strefa/Ogólnie; globalny pasek w Ogólnie; procenty i liczniki dla stref, dungeonów/raidów oraz pozostałych kategorii. 9 nowych testów obejmuje wspólny odczyt, klasyfikację kategorii, przerwanie agregacji, sortowanie, niepełne dane, wyszukiwanie, paginację, przełączanie zakładek, otwieranie szczegółów i zapis widoku per postać. Podglądy geometrii z rzeczywistych widgetów Lua sprawdzone poza grą. Aktualizacja istniejącej instalacji po /reload.

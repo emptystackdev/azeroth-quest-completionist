@@ -1,0 +1,24 @@
+## Interface: 16001
+## Title: Azeroth Quest Completionist
+## Notes: Czytelny postep questow strefy w WoW: Forever. Wymaga Questie.
+## Notes-enUS: Track quest completion and plan dungeon runs in WoW: Forever.
+## Author: emptystackdev
+## Version: 0.13.0-beta.7
+## OptionalDeps: Questie, QuestieDB, TomTom, ForeverRosettaStone, ForeverDungeonJournal
+## SavedVariables: KronikaAzerothPreferences
+## SavedVariablesPerCharacter: KronikaHordySettings
+
+Core.lua
+LocaleData.lua
+Locale.lua
+QuestieAdapter.lua
+Skin.lua
+QuestLore.lua
+QuestNotes.lua
+ZoneLore.lua
+QuestStories.lua
+Compendium.lua
+DungeonGuide.lua
+QuestProgress.lua
+UI.lua
+Main.lua
