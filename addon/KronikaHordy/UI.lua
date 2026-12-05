@@ -206,9 +206,7 @@ end
 function UI.CreateOverviewList()
     local f = UI.overallPanel
     UI.worldLore = button(f, L("lore.zones"), INSET + 155, -246, 112, function() UI.OpenWorldLore() end)
-    UI.overviewOrder = label(f, "GameFontDisableSmall", INSET + 273, -253, CONTENT_WIDTH - 273)
-    UI.overviewOrder:SetText(L("overview.sort_completed"))
-    UI.overviewOrder:SetJustifyH("RIGHT")
+    UI.books = button(f, L("books.title"), INSET + 273, -246, CONTENT_WIDTH - 273, function() UI.OpenBooks() end)
     Skin.Divider(f, INSET, -282, CONTENT_WIDTH)
     UI.overviewTabs = {}
     for i, spec in ipairs(overviewGroups) do
@@ -874,6 +872,8 @@ end
 local function showCard(title, subtitle, sections, previous, page, quest)
     local f = UI.questCard or createQuestCard()
     UI.questCard = f
+    f:SetFrameStrata("DIALOG")
+    f.refreshLibrary = nil
     if UI.textWindow then UI.textWindow:Hide() end
     f:SetScale(math.min(KH.settings.scale, (UIParent:GetWidth() - 24) / CARD_WIDTH,
         (UIParent:GetHeight() - 24) / CARD_HEIGHT))
@@ -933,14 +933,16 @@ local function showCard(title, subtitle, sections, previous, page, quest)
         block.title:ClearAllPoints()
         block.title:SetPoint("TOPLEFT", CARD_PAGE_MARGIN, -y)
         block.title:SetText(section.title)
-        block.title:Show()
+        block.title:SetShown(section.title ~= nil)
         block.body:ClearAllPoints()
         block.body:SetPoint("TOPLEFT", CARD_PAGE_MARGIN, -y - 21)
         block.body:SetText(section.body or "")
         block.body:SetShown(section.body ~= nil)
-        y = y + 21
+        y = y + (section.title and 21 or 0)
         if section.body then y = y + math.max(18, math.ceil(block.body:GetStringHeight())) + 3 end
-        copy[#copy + 1] = "\n" .. section.title .. (section.body and "\n" .. section.body or "")
+        if section.title or section.body then
+            copy[#copy + 1] = "\n" .. (section.title or "") .. (section.body and "\n" .. section.body or "")
+        end
         for _, action in ipairs(section.actions or {}) do
             actionIndex = actionIndex + 1
             local control = f.actions[actionIndex]
@@ -1078,13 +1080,14 @@ local function questAction(q, previous, title, status, height, hideZone)
     }
 end
 
-local function waypointActions(points, text)
+local function waypointActions(points, text, closeOnSuccess)
     if #points == 0 then return nil end
     return {{label = text or L("map.waypoint"), map = true, run = function()
         local placed, reason = KH.Compendium.OpenMap(points)
         local feedback = UI.questCard.feedback
         feedback:SetText(reason == "combat" and L("map.combat") or L("map.failed"))
         feedback:SetShown(not placed)
+        if placed and closeOnSuccess then UI.questCard:Hide() end
     end}}
 end
 
@@ -1513,6 +1516,94 @@ function UI.OpenGuide(summary, previous)
         addSection(sections, L("guide.category_quests"), #actions == 0 and L("guide.no_quests") or nil, actions)
     end
     showCard(summary.zoneName, L("guide.zone_subtitle") .. (fallback and " · Polski" or ""), sections, previous)
+end
+
+local function bookLocation(spot)
+    return string.format("%s · %.1f, %.1f", KH.Books.ZoneName(spot.map), spot.x, spot.y)
+end
+
+function UI.OpenBook(book, previous)
+    if not previous then previous = function() UI.OpenBooks() end end
+    local books, sections = KH.Books, {}
+    local name = books.Name(book)
+    for _, spot in ipairs(book.spots) do
+        local location = bookLocation(spot)
+        local object = spot.object and L("books.object", spot.object)
+        local body = {}
+        if spot.place then body[#body + 1] = spot.place end
+        if object then body[#body + 1] = object end
+        if spot.uncertain then body[#body + 1] = L("books.uncertain_location") end
+        local actions = not spot.uncertain and waypointActions({
+            {map = spot.map, x = spot.x, y = spot.y, title = name},
+        }, location, true)
+        if not actions then table.insert(body, 1, location) end
+        addSection(sections, L("books.find"), body, actions)
+    end
+    local tipKey = "books.tip." .. book.item
+    local hint = L(tipKey)
+    if hint ~= tipKey then addSection(sections, L("books.hint"), hint) end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local recipient = books.Recipient(book, faction)
+    if recipient then
+        local label = recipient.title .. " · " .. bookLocation(recipient)
+        addSection(sections, L("quest.finish"), recipient.place, waypointActions({recipient}, label, true))
+    end
+    showCard(name, L("books.status." .. books.Status(book)), sections, previous)
+    UI.questCard:SetFrameStrata("FULLSCREEN_DIALOG")
+    UI.questCard.refreshLibrary = function() UI.OpenBook(book, previous) end
+end
+
+function UI.OpenBooks(filter, page)
+    filter = filter or "all"
+    local books, sections = KH.Books, {}
+    local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    if map and not KH.LibraryData.zones[map] and C_Map.GetMapInfo then
+        local info = C_Map.GetMapInfo(map)
+        map = info and info.parentMapID or map
+    end
+    local mapMode = KH.settings.bookMapMode
+    local nextMapMode, mapAction
+    if mapMode == "all" then mapAction = "books.hide_pins"
+    elseif mapMode == "missing" then nextMapMode, mapAction = "all", "books.show_all_pins"
+    else nextMapMode, mapAction = "missing", "books.show_pins" end
+    local nextZoneFilter = filter == "zone" and "all" or "zone"
+    local nextMissingFilter = filter == "missing" and "all" or "missing"
+    local rows, delivered, held, total = books.List(filter, map)
+    local perPage = 7
+    local pages = math.max(1, math.ceil(#rows / perPage))
+    page = math.max(1, math.min(page or 1, pages))
+    local returnToList = function() UI.OpenBooks(filter, page) end
+    addSection(sections, nil, nil, {
+        {label = L("books.filter." .. nextZoneFilter), run = function() UI.OpenBooks(nextZoneFilter) end},
+        {label = L("books.filter." .. nextMissingFilter), run = function() UI.OpenBooks(nextMissingFilter) end},
+        {label = L(mapAction), run = function()
+            KH.settings.bookMapMode = nextMapMode
+            books.RefreshMap()
+            returnToList()
+        end},
+    })
+    local actions = {}
+    local first = (page - 1) * perPage + 1
+    for i = first, math.min(#rows, first + perPage - 1) do
+        local row = rows[i]
+        actions[#actions + 1] = {
+            label = row.name .. "\n" .. row.zone .. " · " .. L("books.status." .. row.status),
+            detail = true,
+            run = function() UI.OpenBook(row.book, returnToList) end,
+        }
+    end
+    addSection(sections, L("books.list." .. filter), #rows == 0 and L("books.empty") or nil, actions)
+    local subtitle = L("books.progress", delivered, total, held)
+    if pages > 1 then subtitle = subtitle .. " · " .. L("books.page", page, pages) end
+    showCard(L("books.title"), subtitle, sections, nil, {index = page, total = pages,
+        change = function(delta) UI.OpenBooks(filter, page + delta) end})
+    UI.questCard:SetFrameStrata("FULLSCREEN_DIALOG")
+    UI.questCard.refreshLibrary = returnToList
+end
+
+function UI.RefreshLibrary()
+    local card = UI.questCard
+    if card and card:IsShown() and card.refreshLibrary then card.refreshLibrary() end
 end
 
 function UI.OpenWorldLore()

@@ -617,6 +617,9 @@ assert(loadfile(ADDON_PATH.."QuestNotes.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."ZoneLore.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."QuestStories.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."Compendium.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."BookData.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."Books.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."BookMap.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."DungeonRunStages.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."DungeonGuide.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."QuestProgress.lua"))("KronikaHordy",KH)
@@ -626,6 +629,7 @@ test("slash commands register when obsolete quest event is rejected",function()
     eq(SLASH_KRONIKAHORDY1,"/aqc");eq(SLASH_KRONIKAHORDY2,"/kh");eq(SLASH_KRONIKAHORDY3,"/kronika")
     eq(type(SlashCmdList.KRONIKAHORDY),"function")
 end)
+local addonSlash = SlashCmdList.KRONIKAHORDY
 local events
 for _,w in ipairs(widgets)do if w.events and w.events.PLAYER_LOGIN then events=w end end
 local function event(name,...) events.scripts.OnEvent(events,name,...) end
@@ -1559,6 +1563,163 @@ test("map actions use real UI map IDs, cap duplicate pins, and fall back safely"
     opened=nil
     eq(KH.Compendium.OpenMap(points),false);eq(opened,nil)
     UiMapPoint,C_Map.CanSetUserWaypointOnMap,C_Map.SetUserWaypoint,C_Map.OpenWorldMap=nil,nil,nil,nil
+end)
+
+test("library catalog covers 40 unique books and distinguishes character progress", function()
+    local books, catalog = KH.Books, KH.LibraryData.books
+    local items, quests = {}, {}
+    eq(#catalog, 40)
+    for _, book in ipairs(catalog) do
+        assert(not items[book.item] and not quests[book.quest])
+        items[book.item], quests[book.quest] = book, book
+        for _, spot in ipairs(book.spots) do
+            assert(KH.LibraryData.zones[spot.map])
+            assert(spot.x >= 0 and spot.x <= 100 and spot.y >= 0 and spot.y <= 100)
+        end
+    end
+    local oldItems, oldFlag = C_Item, C_QuestLog.IsQuestFlaggedCompleted
+    C_Item = {GetItemCount = function(id, includesBank)
+        eq(includesBank, true)
+        return id == 209846 and 1 or 0
+    end}
+    C_QuestLog.IsQuestFlaggedCompleted = function(id) return id == 78142 end
+    eq(books.Status(items[209845]), "delivered")
+    eq(books.Status(items[209846]), "held")
+    eq(books.Status(items[215817]), "missing")
+    local _, delivered, held = books.List("all")
+    eq(delivered, 1); eq(held, 1)
+    local missing = books.List("missing")
+    eq(#missing, 38)
+    local loch = books.List("zone", 1432)
+    assert(#loch >= 2)
+    for _, row in ipairs(loch) do eq(row.zone, "Loch Modan") end
+    eq(books.Recipient(items[209845], "Horde").title, "Owen Thadd")
+    eq(books.Recipient(items[228134], "Alliance").title, "Jennea Cannon")
+
+    local isolated = {LibraryData = KH.LibraryData}
+    assert(loadfile(ADDON_PATH .. "Books.lua"))("KronikaHordy", isolated)
+    isolated.Books.NoteTurnIn(79950)
+    eq(isolated.Books.Status(items[215817]), "delivered")
+    C_QuestLog.IsQuestFlaggedCompleted = nil
+    eq(books.Status(items[215817]), "unknown")
+    C_Item, C_QuestLog.IsQuestFlaggedCompleted = oldItems, oldFlag
+end)
+
+test("books command opens list, then a localized book card with waypoint actions", function()
+    local ui = KH.UI
+    local oldLocale, oldFaction = KH.Locale.Current(), UnitFactionGroup
+    KH.Locale.Set("plPL")
+    UnitFactionGroup = function() return "Horde" end
+    addonSlash("books")
+    eq(ui.questCard.TitleText.text, "Książki")
+    assert(ui.questCard.copyText:find("Wszystkie książki", 1, true))
+    local first = ui.questCard.actions[4]
+    first.action()
+    eq(ui.questCard.back.shown, true)
+    assert(ui.questCard.copyText:find("Gdzie znaleźć", 1, true))
+    ui.questCard.previous()
+    eq(ui.questCard.TitleText.text, "Książki")
+
+    local target
+    for _, book in ipairs(KH.LibraryData.books) do if book.item == 215817 then target = book end end
+    ui.OpenBook(target)
+    assert(ui.questCard.copyText:find("ławkę", 1, true))
+    assert(ui.questCard.copyText:find("Owen Thadd", 1, true))
+    local placed
+    TomTom = {AddWaypoint = function(_, map, x, y)
+        placed = {map, x, y}
+        return {}
+    end}
+    ui.questCard.actions[1].action()
+    eq(placed[1], 1443); eq(placed[2], 55.1 / 100); eq(placed[3], 26.2 / 100)
+    eq(ui.questCard.shown, false)
+    TomTom = nil
+    UnitFactionGroup = oldFaction
+    KH.Locale.Set(oldLocale)
+end)
+
+test("world map pins follow missing books, ignore disputed coordinates and respect the toggle", function()
+    local books = KH.Books
+    local oldMapRect = C_Map.GetMapRectOnMap
+    local oldInitializer = AQCInitializeLibraryBookPin
+    local oldCreateMixin, oldMixin, oldTooltip = CreateFromMixins, Mixin, GameTooltip
+    local added, mapID, captured = {}, 1436
+    CreateFromMixins = function(source)
+        local new = {}
+        for key, value in pairs(source) do new[key] = value end
+        return new
+    end
+    Mixin = function(frame, ...)
+        for index = 1, select("#", ...) do
+            for key, value in pairs(select(index, ...)) do frame[key] = value end
+        end
+    end
+    GameTooltip = {IsOwned = function() return false end}
+    MapCanvasPinMixin = {}
+    local map = {
+        AddDataProvider = function(_, provider) captured = provider end,
+        GetMapID = function() return mapID end,
+        IsShown = function() return true end,
+        RemoveAllPinsByTemplate = function(_, template)
+            eq(template, "AQCLibraryBookPinTemplate")
+            added = {}
+        end,
+        AcquirePin = function(_, template, book, spot, x, y)
+            eq(template, "AQCLibraryBookPinTemplate")
+            added[#added + 1] = {book = book, spot = spot, x = x, y = y}
+        end,
+    }
+    WorldMapFrame = map
+    MapCanvasDataProviderMixin = {GetMap = function() return map end}
+    C_Map.GetMapRectOnMap = function(_, continent)
+        eq(continent, 1415)
+        return .25, .75, .1, .9
+    end
+    local clicked
+    local isolated = {LibraryData = KH.LibraryData, Books = {
+        Status = function(book) return book.item == 209845 and "held" or "missing" end,
+        PinPosition = books.PinPosition,
+    }, Locale = KH.Locale, settings = {bookMapMode = "missing"},
+        UI = {OpenBook = function(book) clicked = book.item end}}
+    assert(loadfile(ADDON_PATH .. "BookMap.lua"))("KronikaHordy", isolated)
+    isolated.Books.RefreshMap()
+    eq(#added, 1); eq(added[1].book.item, 208860)
+    eq(added[1].x, 52.7 / 100)
+    local pin = {
+        UseFrameLevelType = function() end,
+        Icon = {SetTexture = function() end, SetDesaturated = function() end},
+        SetPosition = function(_, x, y) eq(x, added[1].x); eq(y, added[1].y) end,
+    }
+    AQCInitializeLibraryBookPin(pin)
+    local marker = added[1]
+    pin:OnAcquired(marker.book, marker.spot, marker.x, marker.y, "missing")
+    pin:OnClick("LeftButton")
+    eq(clicked, 208860)
+    pin:OnReleased()
+    eq(pin.book, nil)
+
+    mapID = 1415
+    captured:OnMapChanged()
+    assert(#added > 1)
+    for _, pin in ipairs(added) do
+        eq(KH.LibraryData.zones[pin.spot.map].continent, 1415)
+        assert(pin.x >= .25 and pin.x <= .75 and pin.y >= .1 and pin.y <= .9)
+    end
+    mapID = 1444
+    captured:OnMapChanged()
+    eq(#added, 0)
+    mapID = 1436
+    isolated.settings.bookMapMode = "all"
+    isolated.Books.RefreshMap()
+    eq(#added, 2)
+    isolated.settings.bookMapMode = nil
+    isolated.Books.RefreshMap()
+    eq(#added, 0)
+
+    WorldMapFrame, MapCanvasPinMixin, MapCanvasDataProviderMixin = nil, nil, nil
+    C_Map.GetMapRectOnMap = oldMapRect
+    CreateFromMixins, AQCInitializeLibraryBookPin = oldCreateMixin, oldInitializer
+    Mixin, GameTooltip = oldMixin, oldTooltip
 end)
 
 test("Lost for Words keeps trail and objective pins separate in both languages",function()

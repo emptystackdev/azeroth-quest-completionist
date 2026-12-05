@@ -18,6 +18,10 @@ QuestNotes.lua
 ZoneLore.lua
 QuestStories.lua
 Compendium.lua
+BookData.lua
+Books.lua
+BookMap.lua
+BookMap.xml
 DungeonRunStages.lua
 DungeonGuide.lua
 QuestProgress.lua
