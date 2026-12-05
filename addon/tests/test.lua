@@ -2041,6 +2041,107 @@ test("world map pins follow missing books, ignore disputed coordinates and respe
     Mixin, GameTooltip = oldMixin, oldTooltip
 end)
 
+test("library minimap markers follow movement, rotation, zoom and book progress", function()
+    local savedMap, savedMinimapAPI, savedMinimap = C_Map, C_Minimap, Minimap
+    local savedCVar, savedFacing, savedVector = GetCVar, GetPlayerFacing, CreateVector2D
+    local savedCreate, savedInit, savedTooltip = CreateFrame, AQCInitializeLibraryBookPin, GameTooltip
+
+    local pins, layer = {}, nil
+    Minimap = widget("Minimap")
+    Minimap:SetSize(200, 200)
+    Minimap.GetFrameLevel = function() return 5 end
+    CreateFrame = function(kind, name, parent, template)
+        local f = savedCreate(kind, name, parent, template)
+        if parent == Minimap then
+            layer = f
+            f.SetFrameLevel = function(_, level) eq(level, 10) end
+        elseif template == "AQCLibraryBookMarkerTemplate" then
+            f.Icon = f:CreateTexture(nil, "ARTWORK")
+            f.Icon.SetDesaturated = function(texture, value) texture.desaturated = value end
+            pins[#pins + 1] = f
+        end
+        return f
+    end
+    CreateVector2D = function(x, y)
+        return {x = x, y = y, GetXY = function(self) return self.x, self.y end}
+    end
+    local map, position, radius, heading, ignoreRotation = 1436, CreateVector2D(.5, .5), 100, nil, false
+    C_Map = {
+        GetBestMapForUnit = function(unit) eq(unit, "player"); return map end,
+        GetPlayerMapPosition = function(id, unit) eq(id, map); eq(unit, "player"); return position end,
+        GetWorldPosFromMapPos = function(id, point)
+            return id == 1436 and 0 or 1, CreateVector2D(1000 * (1 - point.y), 1000 * (1 - point.x))
+        end,
+    }
+    C_Minimap = {
+        GetViewRadius = function() return radius end,
+        IsRotateMinimapIgnored = function() return ignoreRotation end,
+    }
+    GetCVar = function(name) eq(name, "rotateMinimap"); return heading and "1" or "0" end
+    GetPlayerFacing = function() return heading end
+    GameTooltip = {IsOwned = function() return false end}
+    local catalog = {
+        {item = 1, spots = {{map = 1436, x = 52, y = 49}}},
+        {item = 2, spots = {{map = 1436, x = 48, y = 50}}},
+        {item = 3, spots = {{map = 1436, x = 49, y = 51, uncertain = true}}},
+        {item = 4, spots = {{map = 1413, x = 52, y = 49}}},
+    }
+    local states, clicked = {"missing", "held", "missing", "unknown"}
+    local isolated = {
+        LibraryData = {books = catalog}, Books = {Status = function(book) return states[book.item] end},
+        Locale = KH.Locale, settings = {bookMapMode = "missing"},
+        UI = {OpenBook = function(book) clicked = book.item end},
+    }
+    assert(loadfile(ADDON_PATH .. "BookMap.lua"))("KronikaHordy", isolated)
+    isolated.Books.RefreshMap()
+    eq(#pins, 2)
+    eq(pins[1].book.item, 1)
+    eq(pins[1].shown, true)
+    eq(pins[2].shown, false)
+    local function offsets(x, y)
+        assert(math.abs(pins[1].point[4] - x) < .001)
+        assert(math.abs(pins[1].point[5] - y) < .001)
+    end
+    offsets(20, 10)
+    pins[1].scripts.OnClick(pins[1], "LeftButton")
+    eq(clicked, 1)
+    heading = math.pi / 2
+    layer.scripts.OnUpdate(layer, .1)
+    offsets(10, -20)
+    ignoreRotation = true
+    layer.scripts.OnUpdate(layer, .1)
+    offsets(20, 10)
+    radius = 10
+    layer.scripts.OnUpdate(layer, .1)
+    eq(pins[1].shown, false)
+    radius = 100
+    position = nil
+    layer.scripts.OnUpdate(layer, .1)
+    eq(pins[1].shown, false)
+    position = CreateVector2D(.9, .9)
+    layer.scripts.OnUpdate(layer, .1)
+    eq(pins[1].shown, false)
+    position = CreateVector2D(.5, .5)
+
+    isolated.settings.bookMapMode = "all"
+    isolated.Books.RefreshMap()
+    eq(#pins, 3)
+    eq(pins[2].book.item, 2)
+    eq(pins[2].Icon.desaturated, true)
+    eq(pins[2].shown, true)
+    states[1] = "delivered"
+    isolated.settings.bookMapMode = "missing"
+    isolated.Books.RefreshMap()
+    eq(pins[1].book.item, 4)
+    for _, pin in ipairs(pins) do eq(pin.shown, false) end
+    isolated.settings.bookMapMode = nil
+    isolated.Books.RefreshMap()
+    eq(layer.shown, false)
+    C_Map, C_Minimap, Minimap = savedMap, savedMinimapAPI, savedMinimap
+    GetCVar, GetPlayerFacing, CreateVector2D = savedCVar, savedFacing, savedVector
+    CreateFrame, AQCInitializeLibraryBookPin, GameTooltip = savedCreate, savedInit, savedTooltip
+end)
+
 test("Lost for Words keeps trail and objective pins separate in both languages",function()
     local id = 92878
     data[id] = {name = "Lost for Words", zoneOrSort = 357,

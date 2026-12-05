@@ -1,5 +1,5 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <Button name="AQCLibraryBookPinTemplate" virtual="true">
+    <Button name="AQCLibraryBookMarkerTemplate" virtual="true">
         <Size x="20" y="20"/>
         <Layers>
             <Layer level="BORDER">
@@ -17,6 +17,8 @@
                 </Texture>
             </Layer>
         </Layers>
+    </Button>
+    <Button name="AQCLibraryBookPinTemplate" inherits="AQCLibraryBookMarkerTemplate" virtual="true">
         <Scripts>
             <OnLoad>AQCInitializeLibraryBookPin(self)</OnLoad>
         </Scripts>
