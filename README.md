@@ -8,11 +8,13 @@ Track quests and plan dungeon runs in **World of Warcraft: Forever**. Open the a
 
 ## Install
 
-Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `KronikaHordy` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.14.0-beta.1**. See the [addon guide](addon/KronikaHordy/README.md) for details.
+Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `KronikaHordy` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.14.0-beta.2**. See the [addon guide](addon/KronikaHordy/README.md) for details.
+
+The map icon in the header jumps to your current zone from any view. The **Progress** tab covers your character, and **Missing** lists unfinished quests across zones. The bracketed number on a quest row and card is the quest’s level.
 
 ## Library books
 
-Open **Overall → Books** or **`/aqc books`** for the Forever library catalog. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. Use the list to show missing books or all known locations on the world map. The map layer and the book card use the same catalog; clicking an icon opens the card. TomTom is optional. The disputed Feralas location is labelled on its card.
+Open **Books** or **`/aqc books`** for the Forever library catalog. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. Use the list to show missing books or all known locations on the world map. The map layer and the book card use the same catalog; clicking an icon opens the card. TomTom is optional. The disputed Feralas location is labelled on its card.
 
 The catalog adapts location data from [Librarian Books Forever](https://www.curseforge.com/wow/addons/librarian-forever/files/9944606) by Nacho Roca. The package includes its [MIT notice](addon/KronikaHordy/Licenses/Librarian-MIT.txt).
 

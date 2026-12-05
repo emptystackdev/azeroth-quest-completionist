@@ -1249,6 +1249,42 @@ test("overview saved view is per character and startup does not expose zone sele
     eq(b.settings.view,"zone");eq(a.settings.view,"overall")
 end)
 
+test("current zone shortcut switches from another panel and restores automatic tracking", function()
+    local ui = KH.UI
+    local savedZone = KH.settings.zoneID
+    local savedExpanded = KH.settings.expanded
+    ui.OpenOverviewZone({zoneID = 14})
+    ui.ShowView("books")
+    ui.currentZone.scripts.OnClick()
+    eq(KH.settings.view, "zone"); eq(KH.settings.zoneID, nil)
+    eq(ui.summary.zoneID, 17); eq(ui.currentZone.caption.text, "The Barrens")
+    eq(KH.settings.expanded, true)
+    KH.settings.zoneID, KH.settings.expanded = savedZone, savedExpanded
+    KH.Refresh()
+end)
+
+test("header shortcut, four tabs, and book controls fit without overlap", function()
+    local ui = KH.UI
+    local oldView = KH.settings.view
+    ui.ShowView("books")
+    local groups = {{ui.character, ui.currentZone, ui.bugReport, ui.modeButton}, ui.viewTabs,
+        ui.bookMapTabs, ui.bookTabs}
+    for _, group in ipairs(groups) do
+        local right = 0
+        for _, widget in ipairs(group) do
+            local rect = bounds(widget, ui.frame)
+            assert(rect.x >= right)
+            right = rect.x + rect.w
+            assert(right <= ui.frame.width)
+        end
+    end
+    for _, row in ipairs(ui.bookRows) do
+        local rect = bounds(row, ui.frame)
+        assert(rect.y + rect.h < ui.frame.height)
+    end
+    ui.ShowView(oldView)
+end)
+
 test("overview controls fit the frame without overlap",function()
     local ui=KH.UI;ui.ShowView("overall")
     local controls={ui.overviewSearch,ui.overviewPrev,ui.overviewNext,ui.overviewFoot,ui.overallBar,ui.lock,ui.refresh}
@@ -1290,14 +1326,22 @@ test("global quest list sorts confirmed gaps by level and filters quests that ca
     assert(ui.questRows[4].state.text:find("Durotar",1,true))
     ui.questNext.scripts.OnClick();eq(ui.questPages.text,"11–16 z 16");eq(id(6),305)
     ui.questTabs[2].scripts.OnClick()
+    eq(ui.questPage,1);eq(ui.questPages.text,"1–1 z 1");eq(id(1),304)
+    ui.questTabs[3].scripts.OnClick()
     eq(ui.questPage,1);eq(ui.questPages.text,"1–10 z 13")
     eq(id(1),302);eq(id(2),309)
+    ui.questSearch:SetText("Durotar");ui.questSearch.scripts.OnTextChanged(ui.questSearch,true)
+    eq(ui.questPages.text,"1–1 z 1");eq(id(1),302)
     ui.questSearch:SetText("302");ui.questSearch.scripts.OnTextChanged(ui.questSearch,true)
     eq(ui.questPages.text,"1–1 z 1");eq(id(1),302)
     ui.questRows[1].scripts.OnClick(ui.questRows[1])
     eq(ui.questCard.TitleText.text,"Available")
     assert(ui.questCard.meta.text:find("#302",1,true))
-    ui.questCard:Hide()
+    assert(ui.questCard.meta.text:find("[9]",1,true))
+    assert(ui.questCard.meta.text:find("Zaległe › Durotar",1,true))
+    assert(ui.questRows[1].name.text:find("[9]",1,true))
+    ui.questCard.previous()
+    eq(ui.questFilter,"available");eq(ui.questSearch:GetText(),"302")
     local previous=ui.questRows[1].quest
     ui.SetOverallLoading()
     eq(ui.questRows[1].quest,previous)
@@ -1530,9 +1574,9 @@ test("Polish text is read through the Rosetta Stone API and its empty rows use l
     assert(not ui.questCard.copyText:find("Tekst zadania po polsku",1,true))
     ui.QuestDetails({id=187,name="Tiger Mastery",status="ready",zoneOrSort=33,requiredLevel=28})
     local card=ui.questCard
-    eq(card.sections[1].title.text,"O co chodzi")
-    eq(card.sections[2].title.text,"Gdzie oddać")
-    eq(card.sections[3].title.text,"Cel zadania")
+    eq(card.sections[1].title.text,"Gdzie oddać")
+    eq(card.sections[2].title.text,"Cel zadania")
+    eq(card.sections[3].title.text,"O co chodzi")
     local _,titleSize=card.TitleText:GetFont()
     eq(titleSize,28)
     assert(card.copyText:find("Ajeck Rouack sprawdza",1,true))
@@ -1611,14 +1655,27 @@ test("books command opens list, then a localized book card with waypoint actions
     KH.Locale.Set("plPL")
     UnitFactionGroup = function() return "Horde" end
     addonSlash("books")
-    eq(ui.questCard.TitleText.text, "Książki")
-    assert(ui.questCard.copyText:find("Wszystkie książki", 1, true))
-    local first = ui.questCard.actions[4]
-    first.action()
+    eq(KH.settings.view, "books")
+    eq(ui.bookPanel.shown, true); eq(ui.viewTabs[4].selected.shown, true)
+    eq(ui.bookHeading.text, "Książki")
+    assert(ui.bookProgress.text:find("/ 40", 1, true))
+    ui.bookNext.scripts.OnClick()
+    eq(ui.bookPage, 2)
+    ui.bookTabs[2].scripts.OnClick()
+    eq(ui.bookFilter, "missing")
+    ui.bookNext.scripts.OnClick()
+    eq(ui.bookPage, 2)
+    ui.bookMapTabs[2].scripts.OnClick()
+    eq(KH.settings.bookMapMode, "missing")
+    local first = ui.bookRows[1]
+    first.scripts.OnClick(first)
     eq(ui.questCard.back.shown, true)
     assert(ui.questCard.copyText:find("Gdzie znaleźć", 1, true))
     ui.questCard.previous()
-    eq(ui.questCard.TitleText.text, "Książki")
+    eq(ui.questCard.shown, false)
+    eq(ui.bookFilter, "missing"); eq(ui.bookPage, 2)
+    ui.bookMapTabs[1].scripts.OnClick()
+    eq(KH.settings.bookMapMode, nil)
 
     local target
     for _, book in ipairs(KH.LibraryData.books) do if book.item == 215817 then target = book end end
@@ -2196,7 +2253,7 @@ test("first run offers languages without Questie and saves a shared selection", 
     local instance, send = freshSession(nil)
     send("PLAYER_LOGIN")
     eq(instance.Locale.Current(), "enUS")
-    eq(instance.UI.viewTabs[2].caption.text, "Overview")
+    eq(instance.UI.viewTabs[2].caption.text, "Progress")
     assert(instance.UI.zoneError:find("Enable Questie and QuestieDB", 1, true))
     eq(instance.UI.questCard.TitleText.text, "Language")
     eq(instance.UI.questCard.actions[1].text, "English")
