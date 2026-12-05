@@ -820,10 +820,11 @@ KH.QuestLore = {
     },
     [2933] = { -- Venom Bottles
         description = "W wiosce Witherbark stoją liczne butelki z gęstym zielonym jadem. Ktoś wyraźnie zbiera go na zapas, a aptekarz w pobliskim Tarren Mill może ustalić, do czego się nadaje.",
-        tip = "Kliknij zieloną butelkę na stole w obozie Witherbark w zachodnich Hinterlands, około 23.5, 58.8. Zanieś ją Apothecary Lydonowi w Tarren Mill. Stamtąd zaczyna się łańcuch na The Spider God w Zul’Farrak.",
+        tip = "Kliknij zieloną butelkę na stole w Zun’watha w Hinterlands (23.5, 58.8). Zanieś ją Apothecary Lydonowi w Tarren Mill. Stamtąd zaczyna się łańcuch na The Spider God w Zul’Farrak.",
     },
     [2934] = { -- Undamaged Venom Sac
         description = "Apothecary Lydon chce porównać zawartość znalezionych butelek ze świeżym jadem. Wysyła cię po nienaruszony gruczoł jednego z pająków krążących wokół Shadra’Alor.",
+        tip = "Zdobądź woreczek z pająków Witherbark Broodguard przy Shadra’Alor (35.5, 74.4). Jeśli robisz też młot do Zul’Farrak, zbierz woreczek po naładowaniu młota. Woreczek znika po czasie, więc po zdobyciu wracaj prosto do Lydona w Tarren Mill.",
     },
     [2935] = { -- Consult Master Gadrin
         description = "Jad zwykłych pająków okazuje się słabszy od próbki z butelki. Lydon odsyła cię aż do Sen’jin Village, bo Master Gadrin zna zwyczaje Witherbark i może wskazać prawdziwe źródło.",

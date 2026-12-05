@@ -104,7 +104,10 @@
       "tip": "Collect four pieces inside the instance. The topaz is in the Conspicuous Urn in Dig Two near the three dwarves, the ruby is in the Shadowforge Cache in Galgann Firehammer’s room, Grimlok drops the sapphire, and Archaedas drops the power source. Take all four to Jarkal in Kargath."
     },
     "2933": {
-      "tip": "Click the green bottle on a table in the Witherbark camp in the western Hinterlands, around 23.5, 58.8. Bring it to Apothecary Lydon in Tarren Mill to start the chain for The Spider God in Zul’Farrak."
+      "tip": "Click the green bottle on a table at Zun’watha in the Hinterlands (23.5, 58.8). Bring it to Apothecary Lydon in Tarren Mill to start the chain for The Spider God in Zul’Farrak."
+    },
+    "2934": {
+      "tip": "Loot the sac from Witherbark Broodguard spiders near Shadra’Alor (35.5, 74.4). If you are making the Zul’Farrak mallet, collect the sac after charging the mallet. The sac expires, so return directly to Lydon at Tarren Mill once it drops."
     },
     "2995": {
       "description": "Oran wants to disrupt the exchange of intelligence among the elven ambassadors in The Hinterlands.",
@@ -377,7 +380,7 @@
     "guide.zf_inside": "What to collect inside",
     "guide.zf_inside_body": "Loot Zum’rah’s head after the fight. Theka and Velratha drop the Mosh’aru tablets, and Velratha also drops the tiara. Alliance should loot Nekrum’s medallion during the stair defense. Speak to Bly afterwards to get the Divino-matic Rod. Collect scarab shells and Troll Temper along the way.",
     "guide.zf_mallet": "Mallet to summon Gahz’rilla",
-    "guide.zf_mallet_body": "One Mallet of Zul’Farrak for the group is enough. If nobody has it, loot the Sacred Mallet from Qiaga the Keeper at the Altar of Zul in the Hinterlands. Use it at the altar atop Jintha’Alor. Inside the dungeon, strike the gong beside the pool.",
+    "guide.zf_mallet_body": "Only one Mallet of Zul’Farrak is needed per group. Bring help if you are making your own. Qiaga the Keeper and another elite troll stand at the top of the Altar of Zul stairs in the Hinterlands (48.6, 68.2). Loot the Sacred Mallet and use it at the altar atop Jintha’Alor (59.6, 78.0), which is also guarded by elites. In Zul’Farrak, strike the gong beside the pool.",
     "guide.zf_mosh_done": "The Prophecy of Mosh’aru is complete. The follow-up leads to the Ancient Egg in the Hinterlands.",
     "guide.zf_mosh_feralas": "In Feralas, use the bramble on three dead screechers and talk to their spirits.",
     "guide.zf_mosh_finish": "Take both tablets to Yeh’kinya at Steamwheedle Port.",
@@ -401,8 +404,8 @@
     "guide.zf_spider_pickup": "Pick up The Spider God from Master Gadrin in Sen’jin Village before entering the instance.",
     "guide.zf_spider_title": "The Spider God · next step",
     "guide.zf_thadius": "Take the feather to Thadius Grimshade at Nethergarde Keep in the Blasted Lands.",
-    "guide.zf_venom_bottle": "Start Venom Bottles from a bottle in Witherbark Village in the Hinterlands (23.5, 58.8). Take it to Lydon at Tarren Mill.",
-    "guide.zf_venom_sac": "Loot an Undamaged Venom Sac from spiders near Shadra’Alor in the Hinterlands. Go straight back to Lydon at Tarren Mill before the sac expires.",
+    "guide.zf_venom_bottle": "Click the green bottle at Zun’watha in the Hinterlands (23.5, 58.8). Turn in Venom Bottles to Lydon at Tarren Mill to unlock Undamaged Venom Sac.",
+    "guide.zf_venom_sac": "Loot the sac from Witherbark Broodguard spiders near Shadra’Alor (35.5, 74.4). If you are making the Zul’Farrak mallet, collect the sac after charging the mallet. The sac expires, so return directly to Lydon at Tarren Mill once it drops.",
     "guide.zf_venom_turnin": "Turn in the sac to Lydon at Tarren Mill and accept Consult Master Gadrin.",
     "guide.zone_subtitle": "Guide   ·   WoW: Forever",
     "loading.after_combat": "Refresh after combat",
