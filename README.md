@@ -32,3 +32,15 @@ Edit translations in `addon/locales/` and regenerate `LocaleData.lua` with the b
 - Use the same version in the addon TOC and the Git tag, with a `v` prefix on the tag.
 
 The first stable release is `1.0.0`. Verify a clean install and a beta upgrade that preserves character progress and preferences. Check zone completion, quest cards, dungeon guides and issue reporting in game, including both factions and both interface languages. Resolve known issues that block those workflows or corrupt progress before the stable release. [Semantic Versioning](https://semver.org/)
+
+## Publishing
+
+Pull requests and pushes to main run the Lua tests, verify the generated locale files and build an installable ZIP.
+
+1. Set the version in the addon TOC and merge into main. During the beta, use `0.13.0-beta.N`. Stable versions use `MAJOR.MINOR.PATCH`.
+2. Push a matching tag, such as `v0.13.0-beta.8`. The workflow uses the contents of that tag and checks that its commit is on main.
+3. Check GitHub Actions. A tag builds a GitHub Release with the ZIP and sends the same archive to CurseForge for WoW: Forever 1.60.1. A beta tag creates a GitHub prerelease and a CurseForge Beta file.
+
+For a tag that already exists, run **Build and publish addon** from **main** and enter its tag. To supply custom notes, create the GitHub Release with those notes before dispatching the workflow for an existing tag.
+
+Set a [CurseForge author upload token](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api) as the `CF_API_TOKEN` [Actions repository secret](https://github.com/emptystackdev/azeroth-quest-completionist/settings/secrets/actions). If an upload times out, check the CurseForge Files page before retrying. If CurseForge already has that file, add its public file link to the GitHub release notes so a rerun skips the upload.
