@@ -569,7 +569,7 @@
     "pets.source.kitten": "Szukaj transportera w łupie Ashen Acolytes w Mount Hyjal. Pojawia się też na Czarnym Rynku i można go odkupić od innych graczy.",
     "pets.source.world_chicken": "Szukaj obiektu Wild Chicken Egg w Mount Hyjal. Po podniesieniu użyj jajka.",
     "pets.source.slime": "Ukończ WRIGGLE. w Undercity, żeby dostać Excitable Slime.",
-    "pets.source.baitling": "Wymień u Janga jedną Extravagant Extravaganza Coin podczas konkursu wędkarskiego w Stranglethorn Vale.",
+    "pets.source.baitling": "Podczas niedzielnego Stranglethorn Fishing Extravaganza oddaj 40 Speckled Tastyfish u Riggle’a Bassbaita w Booty Bay, póki przyznaje nagrody. Otrzymaną Extravagant Extravaganza Coin wymień u Jang w Booty Bay na peta. Godzinę konkursu sprawdzisz w kalendarzu gry.",
     "pets.source.mayhoa": "Mayhoa Skyhoof sprzedaje Prairie Wolf Pup Carrier w Orgrimmarze. Liczba sztuk jest ograniczona.",
     "pets.source.legacy": "Zdobądź 25 Legacy Points i odbierz Spectral Bear Cub ze ścieżki nagród Legacy.",
     "pets.source.moongaze": "Wbij Revered u Nightclaw Druids i kup peta u Vayna Moongaze’a. Przedmiot wiąże się przy podniesieniu. Ta ścieżka wymaga dostępu do Zephras Isle z pakietu Skyborne.",
@@ -584,7 +584,7 @@
     "pets.source.grubthor": "Gracze wskazują Grubthora, rzadkiego czerwia w Silithus, jako źródło łupu. Przedmiot wymaga 50. poziomu.",
     "pets.source.lashling": "W Blackmaw Hold oddaj Fel-Tainted Flesh u Flesh-Eating Lashera w Feeding Time! Otwórz Regurgitated Seed Pod. Według relacji graczy odmiana pąka zależy od pory roku.",
     "pets.kind.access": "Płatny dostęp do strefy",
-    "pets.rotate_model": "Przeciągnij, aby obrócić",
+    "pets.rotate_model": "Przeciągnij, aby obrócić. Kółko zmienia zoom.",
     "pets.status.unverified": "Dostępność niepotwierdzona"
   }
 }

@@ -839,7 +839,7 @@
     "pets.source.kitten": "Look for the cat carrier in Ashen Acolyte loot in Mount Hyjal. It has also appeared on the Black Market and can be traded.",
     "pets.source.world_chicken": "Look for the Wild Chicken Egg world object in Mount Hyjal and use the egg after looting it.",
     "pets.source.slime": "Finish WRIGGLE. in Undercity to get Excitable Slime.",
-    "pets.source.baitling": "Trade one Extravagant Extravaganza Coin to Jang during the Stranglethorn fishing contest.",
+    "pets.source.baitling": "Bring 40 Speckled Tastyfish to Riggle Bassbait in Booty Bay while the Sunday Stranglethorn Fishing Extravaganza is still awarding prizes. Trade the Extravagant Extravaganza Coin you earn to Jang in Booty Bay for the pet. Check the in-game calendar for the event time.",
     "pets.source.mayhoa": "Buy a Prairie Wolf Pup Carrier from Mayhoa Skyhoof in Orgrimmar. Stock is limited.",
     "pets.source.legacy": "Earn 25 Legacy Points and claim Spectral Bear Cub from the Legacy reward track.",
     "pets.source.moongaze": "Reach Revered with the Nightclaw Druids and buy the bind-on-pickup companion from Vayn Moongaze. This route needs access to Zephras Isle from a Skyborne pack.",
@@ -854,7 +854,7 @@
     "pets.source.grubthor": "Reported as loot from Grubthor, a rare worm in Silithus. The item requires level 50.",
     "pets.source.lashling": "In Blackmaw Hold, turn in Fel-Tainted Flesh to the Flesh-Eating Lasher for Feeding Time! Open the Regurgitated Seed Pod. Reports suggest the bud varies with the season.",
     "pets.kind.access": "Paid zone access",
-    "pets.rotate_model": "Drag to rotate",
+    "pets.rotate_model": "Drag to rotate. Scroll to zoom.",
     "pets.status.unverified": "Availability unconfirmed"
   },
   "zones": {

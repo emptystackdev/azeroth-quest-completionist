@@ -94,6 +94,13 @@ for _,name in ipairs({"SetFrameStrata","SetClampedToScreen","SetMovable","Enable
     methods[name]=function() end
 end
 function methods:SetScript(name,fn) self.scripts[name]=fn end
+function methods:HookScript(name, callback)
+    local original = self.scripts[name]
+    self.scripts[name] = function(...)
+        if original then original(...) end
+        callback(...)
+    end
+end
 function methods:RegisterEvent(name)
     if name == "QUEST_QUERY_COMPLETE" then error("Unknown event: " .. name) end
     self.events=self.events or {};self.events[name]=true
@@ -156,6 +163,9 @@ function methods:ClearModel() self.displayID, self.creatureID = nil, nil end
 function methods:SetDisplayInfo(id) self.displayID = id end
 function methods:SetCreature(id) self.creatureID = id end
 function methods:SetRotation(angle) self.previewAngle = angle end
+function methods:SetPortraitZoom(zoom) self.portraitZoom = zoom end
+function methods:SetCamDistanceScale(scale) self.distanceScale = scale end
+function methods:EnableMouseWheel(enabled) self.mouseWheelEnabled = enabled end
 function methods:GetFont()
     if self.fontObject then return self.fontObject:GetFont() end
     return self.font or "native-font", self.fontSize or 12, self.fontFlags or ""
@@ -1318,6 +1328,10 @@ test("pet slash command, saved purchase filter, pet cards, and journal events wo
     eq(preview.icon.shown, true)
     assert(bounds(preview, ui.questCard).y + preview.height < bounds(ui.questCard.sections[1].title, ui.questCard).y)
     preview.model.scripts.OnModelLoaded(preview.model)
+    eq(preview.model.portraitZoom, 0)
+    eq(preview.model.distanceScale, 1.45)
+    preview.model.scripts.OnMouseWheel(preview.model, -1)
+    eq(preview.model.distanceScale, 1.45 * 1.25)
     eq(preview.icon.shown, false)
     eq(preview.hint.shown, true)
     local priorCursor, cursor = GetCursorPosition, 100
@@ -1341,6 +1355,64 @@ test("pet slash command, saved purchase filter, pet cards, and journal events wo
     KronikaAzerothPreferences.showPaidCompanions = savedPref
     C_PetJournal = savedJournal
     ui.ShowView(savedView)
+end)
+
+test("pet cards switch species cameras and fall back when a scene has no pet actor", function()
+    local savedJournal, savedMixin, createFrame = C_PetJournal, ModelSceneMixin, CreateFrame
+    local pets = {[5094] = {camera = 1272, display = 361}, [70] = {camera = 1271, display = 1070}}
+    C_PetJournal = {
+        GetDisplayIDByIndex = function(id, index)
+            eq(index, 1)
+            return pets[id].display
+        end,
+        GetPetModelSceneInfoBySpeciesID = function(id) return pets[id].camera end,
+    }
+    ModelSceneMixin = {}
+    local useActor = true
+    CreateFrame = function(kind, name, parent, template)
+        local frame = createFrame(kind, name, parent, template)
+        if template == "ModelSceneMixinTemplate" then
+            local wrapped = {Hide = function() frame.wrappedHidden = true end}
+            local actor = {SetModelByCreatureDisplayID = function(_, id) frame.display = id; return true end}
+            function frame:GetActorByTag(tag)
+                if tag == "wrapped" then return wrapped end
+                if tag == "unwrapped" and useActor then return actor end
+            end
+            function frame:TransitionToModelSceneID(id)
+                self.camera = id
+            end
+            function frame:ClearScene()
+                self.camera, self.display, self.wrappedHidden = nil, nil, nil
+            end
+        end
+        return frame
+    end
+    local ui = KH.UI
+    ui.OpenCompanion(KH.Companions.List(true, false, "5094")[1])
+    local preview = ui.questCard.companionPreview
+    local scene = preview.scene
+    eq(scene.camera, 1272)
+    eq(scene.display, 361)
+    eq(scene.wrappedHidden, true)
+    eq(scene.mouseWheelEnabled, true)
+    eq(preview.model:IsShown(), false)
+    eq(preview.icon:IsShown(), false)
+    eq(preview.hint:IsShown(), true)
+
+    ui.OpenCompanion(KH.Companions.List(true, false, "70")[1])
+    eq(preview.scene, scene)
+    eq(scene.camera, 1271)
+    eq(scene.display, 1070)
+
+    useActor = false
+    ui.OpenCompanion(KH.Companions.List(true, false, "70")[1])
+    eq(scene:IsShown(), false)
+    eq(scene.camera, nil)
+    eq(preview.model.displayID, 1070)
+    eq(preview.icon:IsShown(), true)
+
+    ui.questCard:Hide()
+    C_PetJournal, ModelSceneMixin, CreateFrame = savedJournal, savedMixin, createFrame
 end)
 
 test("main tabs share their expanded height, pager position and list typography",function()

@@ -37,7 +37,13 @@ end
 
 function Companions.ModelInfo(entry)
     local info = speciesInfo(entry.id)
-    return entry.display or (info and info.displayID), entry.creature or (info and info.creatureID)
+    local journal = C_PetJournal
+    local display = entry.display or (info and info.displayID)
+    if (not display or display <= 0) and journal and journal.GetDisplayIDByIndex then
+        display = journal.GetDisplayIDByIndex(entry.id, 1)
+    end
+    local sceneID = journal and journal.GetPetModelSceneInfoBySpeciesID and journal.GetPetModelSceneInfoBySpeciesID(entry.id)
+    return display, entry.creature or (info and info.creatureID), sceneID
 end
 
 function Companions.SourceText(entry)

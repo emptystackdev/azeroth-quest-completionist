@@ -1007,6 +1007,13 @@ local function createQuestCard()
     return f
 end
 
+local function sizeCompanionModel(model)
+    -- Keep a near-square view, like the in-game collection, within our wider card.
+    local height = PET_PREVIEW_HEIGHT - 28
+    model:SetSize(height * 1.2, height)
+    model:SetPoint("TOP", 0, -4)
+end
+
 local function createCompanionPreview(parent)
     local preview = CreateFrame("Frame", nil, parent)
     preview:SetSize(CARD_TEXT_WIDTH, PET_PREVIEW_HEIGHT)
@@ -1021,12 +1028,14 @@ local function createCompanionPreview(parent)
     preview.hint:SetText(L("pets.rotate_model"))
 
     local model = CreateFrame("PlayerModel", nil, preview)
-    model:SetPoint("TOPLEFT", 2, -2)
-    model:SetPoint("BOTTOMRIGHT", -2, 24)
+    sizeCompanionModel(model)
+    model:SetPortraitZoom(0)
     model:EnableMouse(true)
+    model:EnableMouseWheel(true)
     model:RegisterForDrag("LeftButton")
     model:SetScript("OnModelLoaded", function(self)
         if not self.requested then return end
+        self:SetCamDistanceScale(self.cameraScale)
         self:SetRotation(self.angle, false)
         preview.icon:Hide()
         preview.hint:Show()
@@ -1041,6 +1050,10 @@ local function createCompanionPreview(parent)
         end)
     end)
     model:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+    model:SetScript("OnMouseWheel", function(self, delta)
+        self.cameraScale = math.max(.65, math.min(5, self.cameraScale * 1.25 ^ -delta))
+        self:SetCamDistanceScale(self.cameraScale)
+    end)
     model:SetScript("OnHide", function(self)
         self:SetScript("OnUpdate", nil)
         self.requested = false
@@ -1048,6 +1061,31 @@ local function createCompanionPreview(parent)
     end)
     preview.model = model
     return preview
+end
+
+local function showCompanionScene(preview, display, sceneID)
+    if not (ModelSceneMixin and display and display > 0 and sceneID and sceneID > 0) then return false end
+    if not preview.scene then
+        local scene = CreateFrame("ModelScene", nil, preview, "ModelSceneMixinTemplate")
+        sizeCompanionModel(scene)
+        scene:EnableMouse(true)
+        scene:EnableMouseWheel(true)
+        scene:HookScript("OnHide", function(self) self:ClearScene() end)
+        preview.scene = scene
+    end
+    local scene = preview.scene
+    scene:Show()
+    scene:TransitionToModelSceneID(sceneID, CAMERA_TRANSITION_TYPE_IMMEDIATE, CAMERA_MODIFICATION_TYPE_DISCARD, true)
+    local wrapped = scene:GetActorByTag("wrapped")
+    if wrapped then wrapped:Hide() end
+    local actor = scene:GetActorByTag("unwrapped")
+    if actor and actor:SetModelByCreatureDisplayID(display) then
+        preview.icon:Hide()
+        preview.hint:Show()
+        return true
+    end
+    scene:Hide()
+    return false
 end
 
 local function renderCompanionPreview(card, entry)
@@ -1058,19 +1096,22 @@ local function renderCompanionPreview(card, entry)
     local preview = card.companionPreview or createCompanionPreview(card.content)
     card.companionPreview = preview
     local model = preview.model
-    local display, creature = KH.Companions.ModelInfo(entry)
-    model:SetScript("OnUpdate", nil)
-    model.requested = false
-    model:ClearModel()
-    model.angle = .4
+    local display, creature, sceneID = KH.Companions.ModelInfo(entry)
+    if preview.scene then preview.scene:Hide() end
+    model:Hide()
     preview.icon:SetTexture(entry.icon or 134400)
     preview.icon:Show()
     preview.hint:Hide()
     preview:Show()
-    model.requested = (display and display > 0) or (creature and creature > 0)
-    model:SetShown(model.requested == true)
-    if display and display > 0 then model:SetDisplayInfo(display)
-    elseif creature and creature > 0 then model:SetCreature(creature) end
+    if not showCompanionScene(preview, display, sceneID) then
+        model.angle, model.cameraScale = .4, 1.45
+        model.requested = (display and display > 0) or (creature and creature > 0)
+        if model.requested then
+            model:Show()
+            if display and display > 0 then model:SetDisplayInfo(display)
+            else model:SetCreature(creature) end
+        end
+    end
     return PET_PREVIEW_HEIGHT + 12
 end
 
