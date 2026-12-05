@@ -1,4 +1,4 @@
-# Azeroth Quest Completionist 0.14.0-beta.2
+# Azeroth Quest Completionist 0.15.0-beta.1
 
 ## English
 
