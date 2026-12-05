@@ -20,7 +20,7 @@ The catalog adapts location data from [Librarian Books Forever](https://www.curs
 
 ## Companion pets
 
-Open **Pets** or **`/aqc pets`** to browse the 122 companion species recorded in the Forever 1.60.1.71309 client. The list reads your account collection from the game journal. Search by pet, source, species ID or teaching item ID. Pet cards give acquisition steps where known and offer a map point where one has been verified. Entries with unconfirmed sources remain searchable.
+Open **Pets** or **`/aqc pets`** to browse the 122 companion species recorded in the Forever 1.60.1.71309 client. The list reads your account collection from the game journal. Search by pet, source, species ID or teaching item ID. Pet cards show a draggable in-game model, acquisition steps where known, and a map point where one has been verified. Entries with unconfirmed availability stay searchable in the full catalog. Only Missing shows uncollected entries with a documented Forever source. The progress target includes those sources and any other pets you already own.
 
 Clear **Show paid pets** to remove pets tied to a paid pack, collector’s edition, special subscription or paid zone access from the list and collection counter. Pets you can buy with in-game gold stay in the list. Both this setting and **Hide completed** are remembered across characters.
 

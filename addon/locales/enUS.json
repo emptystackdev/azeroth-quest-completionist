@@ -772,9 +772,9 @@
     "pets.title": "Companion collection",
     "pets.include_paid": "Show paid pets",
     "pets.only_missing": "Only missing",
-    "pets.progress": "Collected %d / %d",
+    "pets.progress": "Collection progress %d / %d",
     "pets.reading_collection": "Catalog: %d · Reading your collection",
-    "pets.unknown_count": "Unconfirmed sources: %d",
+    "pets.unknown_count": "Catalog %d  ·  Availability unconfirmed for %d",
     "pets.search": "Search by name, source or ID",
     "pets.waiting": "Waiting for the game to load your collection.",
     "pets.empty": "No pets match these filters.",
@@ -853,7 +853,9 @@
     "pets.source.sub_offer": "Bonus from Blizzard's 12-month World of Warcraft subscription offer announced in October 2026.",
     "pets.source.grubthor": "Reported as loot from Grubthor, a rare worm in Silithus. The item requires level 50.",
     "pets.source.lashling": "In Blackmaw Hold, turn in Fel-Tainted Flesh to the Flesh-Eating Lasher for Feeding Time! Open the Regurgitated Seed Pod. Reports suggest the bud varies with the season.",
-    "pets.kind.access": "Paid zone access"
+    "pets.kind.access": "Paid zone access",
+    "pets.rotate_model": "Drag to rotate",
+    "pets.status.unverified": "Availability unconfirmed"
   },
   "zones": {
     "1": {

@@ -19,12 +19,11 @@ local CARD_WIDTH, CARD_HEIGHT = 584, 584
 local CARD_INSET, CARD_BOTTOM, CARD_PAGE_MARGIN = 24, 65, 15
 local CARD_PAGE_WIDTH = CARD_WIDTH - 2 * CARD_INSET - 22
 local CARD_TEXT_WIDTH = CARD_PAGE_WIDTH - 2 * CARD_PAGE_MARGIN
-local CARD_TITLE_SIZE, CARD_META_SIZE = 28, 14
+local CARD_TITLE_SIZE, CARD_META_SIZE, PET_PREVIEW_HEIGHT = 28, 14, 177
 local QUEST_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml"
 local ADDON_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=addon-report.yml"
 local filters = {{"remaining", "quest.remaining"}, {"ready", "quest.ready_filter"}, {"done", "quest.done_filter"}, {"extra", "quest.outside_progress"}, {"all", "quest.all"}}
 local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}, {"books", "books.title"}, {"companions", "pets.tab"}}
-local viewWidths = {72, 86, 81, 79, 70}
 local viewLabel = {}
 for _, view in ipairs(views) do viewLabel[view[1]] = view[2] end
 local bookFilters = {{"all", "quest.all"}, {"missing", "books.only_missing"}, {"zone", "books.current_zone"}}
@@ -202,6 +201,25 @@ local function selectionMarker(b)
     b.selected = Skin.Selected(b)
 end
 
+local function fitTabRow(tabs, x, y, width, padding)
+    local minimum, total = {}, 0
+    for i, tab in ipairs(tabs) do
+        minimum[i] = math.ceil(tab.caption:GetUnboundedStringWidth()) + padding
+        total = total + minimum[i]
+    end
+    local ratio = math.min(1, width / total)
+    local extra = (width - total * ratio) / #tabs
+    local edge, used = 0, 0
+    for i, tab in ipairs(tabs) do
+        used = used + minimum[i]
+        local nextEdge = math.floor(used * ratio + i * extra + .5)
+        tab:ClearAllPoints()
+        tab:SetPoint("TOPLEFT", x + edge, y)
+        tab:SetWidth(nextEdge - edge)
+        edge = nextEdge
+    end
+end
+
 local function preferenceCheck(parent, text, x, y, width, changed)
     local checkbox = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     checkbox:SetSize(22, 22)
@@ -289,12 +307,13 @@ function UI.CreateOverviewList()
     Skin.Divider(f, INSET, -282, CONTENT_WIDTH)
     UI.overviewTabs = {}
     for i, spec in ipairs(overviewGroups) do
-        local b = button(f, L(spec[2]), INSET + (i - 1) * 132, -294, 124, function()
+        local b = button(f, L(spec[2]), INSET, -294, CONTENT_WIDTH, function()
             UI.overviewGroup, UI.overviewPage = spec[1], 1
             UI.RenderOverview()
         end, "tab")
         selectionMarker(b); UI.overviewTabs[i] = b
     end
+    fitTabRow(UI.overviewTabs, INSET, -294, CONTENT_WIDTH, 12)
     UI.overviewSearch = edit(f, INSET + 6, -328, CONTENT_WIDTH - 12, L("overview.search_zone"), function(text)
         UI.overviewQuery, UI.overviewPage = text, 1; UI.RenderOverview()
     end)
@@ -461,12 +480,13 @@ function UI.CreateQuestList()
     UI.questFilter, UI.questPage = "all", 1
     UI.questTabs = {}
     for i, spec in ipairs(questFilters) do
-        local b = button(f, L(spec[2]), INSET + (i - 1) * 130, -151, 126, function()
+        local b = button(f, L(spec[2]), INSET, -151, CONTENT_WIDTH, function()
             UI.questFilter, UI.questPage = spec[1], 1
             UI.RenderQuestList()
         end, "tab")
         selectionMarker(b); UI.questTabs[i] = b
     end
+    fitTabRow(UI.questTabs, INSET, -151, CONTENT_WIDTH, 12)
     UI.questSearch = edit(f, INSET + 6, -183, CONTENT_WIDTH - 12, L("quest.search"), function(text)
         UI.questQuery, UI.questPage = text, 1; UI.RenderQuestList()
     end)
@@ -575,14 +595,13 @@ function UI.Create()
     local body = CreateFrame("Frame", nil, f)
     body:SetPoint("TOPLEFT", 0, -HEADER_EXTRA); body:SetPoint("BOTTOMRIGHT", 0, 0)
     UI.viewTabs = {}
-    local tabX = INSET
     for i, spec in ipairs(views) do
-        local b = button(body, L(spec[2]), tabX, -80, viewWidths[i],
+        local b = button(body, L(spec[2]), INSET, -80, CONTENT_WIDTH,
             function() UI.ShowView(spec[1]) end, "tab", 13)
         buttonIcon(b, spec[1])
         selectionMarker(b); UI.viewTabs[i] = b
-        tabX = tabX + viewWidths[i]
     end
+    fitTabRow(UI.viewTabs, INSET, -80, CONTENT_WIDTH, 32)
     UI.zonePanel = CreateFrame("Frame", nil, body); UI.zonePanel:SetAllPoints()
     UI.overallPanel = CreateFrame("Frame", nil, body); UI.overallPanel:SetAllPoints()
     UI.questPanel = CreateFrame("Frame", nil, body); UI.questPanel:SetAllPoints()
@@ -660,11 +679,12 @@ function UI.Create()
     UI.listHeading:SetWordWrap(false); UI.listHeading:SetHeight(14)
     UI.tabs = {}
     for i, spec in ipairs(filters) do
-        UI.tabs[i] = button(UI.details, L(spec[2]), INSET + (i - 1) * 78, -22, 76, function()
+        UI.tabs[i] = button(UI.details, L(spec[2]), INSET, -22, CONTENT_WIDTH, function()
             UI.filter = spec[1]; UI.page = 1; UI.Render()
         end, "tab", 11)
         selectionMarker(UI.tabs[i])
     end
+    fitTabRow(UI.tabs, INSET, -22, CONTENT_WIDTH, 12)
     UI.search = edit(UI.details, INSET + 6, -52, CONTENT_WIDTH - 12, L("zone.search_quest"), function(text)
         UI.searchText = text; UI.page = 1; UI.Render()
     end)
@@ -987,11 +1007,78 @@ local function createQuestCard()
     return f
 end
 
-local function showCard(title, subtitle, sections, previous, page, quest)
+local function createCompanionPreview(parent)
+    local preview = CreateFrame("Frame", nil, parent)
+    preview:SetSize(CARD_TEXT_WIDTH, PET_PREVIEW_HEIGHT)
+    preview:SetPoint("TOPLEFT", CARD_PAGE_MARGIN, -15)
+    Skin.Field(preview)
+    preview.icon = preview:CreateTexture(nil, "ARTWORK")
+    preview.icon:SetSize(64, 64)
+    preview.icon:SetPoint("CENTER", 0, 5)
+    preview.hint = label(preview, "GameFontDisableSmall", 0, 0)
+    preview.hint:ClearAllPoints()
+    preview.hint:SetPoint("BOTTOM", 0, 7)
+    preview.hint:SetText(L("pets.rotate_model"))
+
+    local model = CreateFrame("PlayerModel", nil, preview)
+    model:SetPoint("TOPLEFT", 2, -2)
+    model:SetPoint("BOTTOMRIGHT", -2, 24)
+    model:EnableMouse(true)
+    model:RegisterForDrag("LeftButton")
+    model:SetScript("OnModelLoaded", function(self)
+        if not self.requested then return end
+        self:SetRotation(self.angle, false)
+        preview.icon:Hide()
+        preview.hint:Show()
+    end)
+    model:SetScript("OnDragStart", function(self)
+        self.cursor = GetCursorPosition()
+        self:SetScript("OnUpdate", function(frame)
+            local x = GetCursorPosition()
+            frame.angle = frame.angle + (x - frame.cursor) / frame:GetEffectiveScale() * .015
+            frame.cursor = x
+            frame:SetRotation(frame.angle, false)
+        end)
+    end)
+    model:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+    model:SetScript("OnHide", function(self)
+        self:SetScript("OnUpdate", nil)
+        self.requested = false
+        self:ClearModel()
+    end)
+    preview.model = model
+    return preview
+end
+
+local function renderCompanionPreview(card, entry)
+    if not entry then
+        if card.companionPreview then card.companionPreview:Hide() end
+        return 0
+    end
+    local preview = card.companionPreview or createCompanionPreview(card.content)
+    card.companionPreview = preview
+    local model = preview.model
+    local display, creature = KH.Companions.ModelInfo(entry)
+    model:SetScript("OnUpdate", nil)
+    model.requested = false
+    model:ClearModel()
+    model.angle = .4
+    preview.icon:SetTexture(entry.icon or 134400)
+    preview.icon:Show()
+    preview.hint:Hide()
+    preview:Show()
+    model.requested = (display and display > 0) or (creature and creature > 0)
+    model:SetShown(model.requested == true)
+    if display and display > 0 then model:SetDisplayInfo(display)
+    elseif creature and creature > 0 then model:SetCreature(creature) end
+    return PET_PREVIEW_HEIGHT + 12
+end
+
+local function showCard(title, subtitle, sections, previous, page, quest, companion)
     local f = UI.questCard or createQuestCard()
     UI.questCard = f
     f:SetFrameStrata("DIALOG")
-    f.refreshLibrary, f.companionEntry = nil, nil
+    f.refreshLibrary, f.companionEntry = nil, companion
     if UI.textWindow then UI.textWindow:Hide() end
     f:SetScale(math.min(KH.settings.scale, (UIParent:GetWidth() - 24) / CARD_WIDTH,
         (UIParent:GetHeight() - 24) / CARD_HEIGHT))
@@ -1032,7 +1119,7 @@ local function showCard(title, subtitle, sections, previous, page, quest)
     f.pageAfter:SetEnabled(hasPages and page.index < page.total)
     f:Show()
 
-    local copy, y, actionIndex = {title, subtitle}, 15, 0
+    local copy, y, actionIndex = {title, subtitle}, 15 + renderCompanionPreview(f, companion), 0
     for index, section in ipairs(sections) do
         local block = f.sections[index]
         if not block then
@@ -1722,7 +1809,7 @@ function UI.CreateBookList()
     heading:SetText(L("books.pins_heading"))
     UI.bookMapTabs = {}
     for i, spec in ipairs(bookMapModes) do
-        local b = button(panel, L(spec[2]), INSET + 109 + (i - 1) * 92, -174, 89, function()
+        local b = button(panel, L(spec[2]), INSET + 109, -174, CONTENT_WIDTH - 109, function()
             KH.settings.bookMapMode = spec[1] or nil
             KH.Books.RefreshMap()
             UI.RenderBookList()
@@ -1730,17 +1817,19 @@ function UI.CreateBookList()
         selectionMarker(b)
         UI.bookMapTabs[i] = b
     end
+    fitTabRow(UI.bookMapTabs, INSET + 109, -174, CONTENT_WIDTH - 109, 12)
 
     Skin.Divider(panel, INSET, -208, CONTENT_WIDTH)
     UI.bookTabs = {}
     for i, spec in ipairs(bookFilters) do
-        local b = button(panel, L(spec[2]), INSET + (i - 1) * 130, -214, 125, function()
+        local b = button(panel, L(spec[2]), INSET, -214, CONTENT_WIDTH, function()
             UI.bookFilter, UI.bookPage = spec[1], 1
             UI.RenderBookList()
         end, "tab", 13)
         selectionMarker(b)
         UI.bookTabs[i] = b
     end
+    fitTabRow(UI.bookTabs, INSET, -214, CONTENT_WIDTH, 12)
 
     local searchHint = L("books.search")
     UI.bookSearch = edit(panel, INSET + 6, -244, CONTENT_WIDTH - 12, searchHint, function()
@@ -1825,7 +1914,9 @@ function UI.RefreshLibrary()
 end
 
 local function companionMeta(entry)
-    return L("pets.kind." .. entry.kind) .. "  ·  " .. L("pets.status." .. entry.status)
+    local status = L("pets.status." .. entry.status)
+    if entry.kind == "unknown" and entry.status == "unverified" then return status end
+    return L("pets.kind." .. entry.kind) .. "  ·  " .. status
 end
 
 function UI.OpenCompanion(entry)
@@ -1837,8 +1928,8 @@ function UI.OpenCompanion(entry)
         local itemName = KH.Companions.ItemName(entry.item)
         addSection(sections, L("pets.item"), itemName and (itemName .. "  ·  #" .. entry.item) or "#" .. entry.item)
     end
-    showCard(entry.name, companionMeta(entry) .. "  ·  #" .. entry.id, sections, function() UI.questCard:Hide() end)
-    UI.questCard.companionEntry = entry
+    showCard(entry.name, companionMeta(entry) .. "  ·  #" .. entry.id, sections, function() UI.questCard:Hide() end,
+        nil, nil, entry)
 end
 
 function UI.CreateCompanionList()
@@ -1902,11 +1993,10 @@ function UI.RenderCompanionList()
     UI.petShowPaid:SetChecked(showPaid)
     UI.petMissing:SetChecked(UI.petOnlyMissing == true)
     UI.petSearchHint:SetShown(query == "")
-    UI.petProgress:SetText(counts.ready and L("pets.progress", counts.owned, counts.total) or L("pets.reading_collection", counts.total))
-    UI.petBar:SetValue(counts.ready and counts.total > 0 and counts.owned / counts.total or 0)
-    Skin.Progress(UI.petBar, counts.ready and counts.owned == counts.total)
-    UI.petSourceCount:SetText(L("pets.unknown_count", counts.unknownSource))
-    UI.petSourceCount:SetShown(counts.unknownSource > 0)
+    UI.petProgress:SetText(counts.ready and L("pets.progress", counts.owned, counts.target) or L("pets.reading_collection", counts.total))
+    UI.petBar:SetValue(counts.ready and counts.target > 0 and counts.owned / counts.target or 0)
+    Skin.Progress(UI.petBar, counts.ready and counts.target > 0 and counts.owned == counts.target)
+    UI.petSourceCount:SetText(L("pets.unknown_count", counts.total, counts.unknownSource))
 
     local pages = math.max(1, math.ceil(#rows / BOOK_ROWS))
     UI.petPage = math.max(1, math.min(UI.petPage, pages))
@@ -1923,13 +2013,8 @@ function UI.RenderCompanionList()
         row.entry = entry
         row:SetShown(entry ~= nil)
         if entry then
-            if entry.icon then
-                row.icon:SetTexture(entry.icon)
-                row.icon:SetTexCoord(0, 1, 0, 1)
-                row.icon:SetVertexColor(1, 1, 1)
-            else
-                Skin.SetIcon(row.icon, "companions")
-            end
+            Skin.SetIcon(row.icon, entry.status == "owned" and "done"
+                or entry.status == "missing" and "available" or "blocked")
             row.name:SetText(entry.status == "owned" and "|cff73cf73" .. entry.name .. "|r" or entry.name)
             row.status:SetText(companionMeta(entry))
         end

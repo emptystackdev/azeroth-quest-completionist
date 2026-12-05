@@ -146,6 +146,16 @@ function methods:Hide()
 end
 function methods:ClearFocus() self.focus=false end
 function methods:SetFocus() self.focus=true end
+function methods:GetUnboundedStringWidth()
+    assert(self.kind == "FontString")
+    local text = self.text:gsub("[\128-\191]", "")
+    return #text * select(2, self:GetFont()) * .62
+end
+function methods:GetEffectiveScale() return self.scale or 1 end
+function methods:ClearModel() self.displayID, self.creatureID = nil, nil end
+function methods:SetDisplayInfo(id) self.displayID = id end
+function methods:SetCreature(id) self.creatureID = id end
+function methods:SetRotation(angle) self.previewAngle = angle end
 function methods:GetFont()
     if self.fontObject then return self.fontObject:GetFont() end
     return self.font or "native-font", self.fontSize or 12, self.fontFlags or ""
@@ -1262,7 +1272,10 @@ test("companion catalog handles duplicate catches, unknown APIs, item search and
     rows, counts = KH.Companions.List(true, false, "")
     eq(#rows, 123); eq(counts.owned, 3); eq(counts.ready, true)
     rows, counts = KH.Companions.List(false, true, "")
-    eq(counts.total, 114); eq(counts.owned, 2); eq(#rows, 112)
+    eq(counts.total, 114); eq(counts.owned, 2); eq(counts.target, 74); eq(#rows, 72)
+    eq(KH.Companions.List(true, false, "5140")[1].status, "unverified")
+    eq(#KH.Companions.List(true, true, "5140"), 0)
+    eq(KH.Companions.List(true, false, "92")[1].status, "unverified")
     eq(#KH.Companions.List(false, false, "Azurky"), 0)
     eq(#KH.Companions.List(false, false, "Shadowgale Squirrel"), 0)
     eq(#KH.Companions.List(false, false, "Musical Gustjumper"), 1)
@@ -1286,21 +1299,43 @@ test("pet slash command, saved purchase filter, pet cards, and journal events wo
     }
     addonSlash("pets")
     eq(KH.settings.view, "companions"); eq(ui.petPanel.shown, true)
-    eq(ui.petProgress.text, "Zebrane 0 / 122")
+    eq(ui.petProgress.text, "Postęp kolekcji 0 / 79")
+    assert(ui.petSourceCount.text:find("Katalog 122", 1, true))
     ui.petShowPaid:SetChecked(false)
     ui.petShowPaid.scripts.OnClick(ui.petShowPaid)
-    eq(ui.petProgress.text, "Zebrane 0 / 113")
+    eq(ui.petProgress.text, "Postęp kolekcji 0 / 73")
     eq(KronikaAzerothPreferences.showPaidCompanions, false)
     ui.petSearch:SetText("277508"); ui.petSearch.scripts.OnTextChanged(ui.petSearch, true)
     eq(ui.petRows[1].entry.id, 5121)
+    eq(ui.petRows[1].icon.texture, ui.rows[1].icon.texture)
+    eq(ui.petRows[1].icon.uv[1], 98 / 128)
     ui.petRows[1].scripts.OnClick(ui.petRows[1])
     eq(ui.questCard.TitleText.text, "Prairie Wolf Pup")
     assert(ui.questCard.copyText:find("Mayhoa Skyhoof", 1, true))
     assert(ui.questCard.actions[1].text:find("64.9, 38.6", 1, true))
+    local preview = ui.questCard.companionPreview
+    eq(preview.model.creatureID, KH.CompanionData[5121].creature)
+    eq(preview.icon.shown, true)
+    assert(bounds(preview, ui.questCard).y + preview.height < bounds(ui.questCard.sections[1].title, ui.questCard).y)
+    preview.model.scripts.OnModelLoaded(preview.model)
+    eq(preview.icon.shown, false)
+    eq(preview.hint.shown, true)
+    local priorCursor, cursor = GetCursorPosition, 100
+    GetCursorPosition = function() return cursor, 0 end
+    preview.model.scripts.OnDragStart(preview.model)
+    cursor = 140
+    preview.model.scripts.OnUpdate(preview.model)
+    assert(preview.model.previewAngle > .4)
+    preview.model.scripts.OnDragStop(preview.model)
+    eq(preview.model.scripts.OnUpdate, nil)
+    GetCursorPosition = priorCursor
     found = true
     event("PET_JOURNAL_LIST_UPDATE")
-    eq(ui.petProgress.text, "Zebrane 1 / 113")
+    eq(ui.petProgress.text, "Postęp kolekcji 1 / 73")
+    eq(ui.petRows[1].icon.uv[1], 34 / 128)
     assert(ui.questCard.meta.text:find("Zebrany", 1, true))
+    ui.OpenBook(KH.LibraryData.books[1])
+    eq(preview.shown, false)
     ui.questCard:Hide()
     ui.petSearch:SetText("")
     KronikaAzerothPreferences.showPaidCompanions = savedPref
@@ -1426,6 +1461,29 @@ test("header shortcut, five tabs, and book controls fit without overlap", functi
     end
     assert(pin.uv[3] > ui.viewTabs[1].icon.uv[3])
     ui.ShowView(oldView)
+end)
+
+test("full navigation and filter captions fit in English and Polish", function()
+    local savedPrefs, savedSettings = KronikaAzerothPreferences, KronikaHordySettings
+    for _, locale in ipairs({"enUS", "plPL"}) do
+        KronikaAzerothPreferences = {locale = locale, ultraCompletionist = false}
+        local instance, login = freshSession({})
+        login("PLAYER_LOGIN")
+        local ui = instance.UI
+        for _, group in ipairs({ui.viewTabs, ui.overviewTabs, ui.tabs, ui.questTabs, ui.bookMapTabs, ui.bookTabs}) do
+            local edge = 0
+            for _, tab in ipairs(group) do
+                local rect = bounds(tab, ui.frame)
+                local textWidth = tab.width - (tab.icon and 28 or 0)
+                assert(textWidth >= tab.caption:GetUnboundedStringWidth(), locale .. ": " .. tab.caption.text)
+                assert(rect.x >= edge)
+                edge = rect.x + rect.w
+            end
+            assert(edge <= ui.frame.width)
+        end
+        drain()
+    end
+    KronikaAzerothPreferences, KronikaHordySettings = savedPrefs, savedSettings
 end)
 
 test("overview controls fit the frame without overlap",function()

@@ -502,9 +502,9 @@
     "pets.title": "Kolekcja kompanionów",
     "pets.include_paid": "Pokaż płatne",
     "pets.only_missing": "Tylko brakujące",
-    "pets.progress": "Zebrane %d / %d",
+    "pets.progress": "Postęp kolekcji %d / %d",
     "pets.reading_collection": "Katalog: %d · Odczyt kolekcji",
-    "pets.unknown_count": "Niepotwierdzone źródła: %d",
+    "pets.unknown_count": "Katalog %d  ·  Niepotwierdzona dostępność %d",
     "pets.search": "Szukaj po nazwie, źródle lub ID",
     "pets.waiting": "Gra jeszcze wczytuje Twoją kolekcję.",
     "pets.empty": "Brak kompanionów pasujących do filtrów.",
@@ -583,6 +583,8 @@
     "pets.source.sub_offer": "Bonus z oferty 12-miesięcznej subskrypcji World of Warcraft, ogłoszonej przez Blizzarda w październiku 2026.",
     "pets.source.grubthor": "Gracze wskazują Grubthora, rzadkiego czerwia w Silithus, jako źródło łupu. Przedmiot wymaga 50. poziomu.",
     "pets.source.lashling": "W Blackmaw Hold oddaj Fel-Tainted Flesh u Flesh-Eating Lashera w Feeding Time! Otwórz Regurgitated Seed Pod. Według relacji graczy odmiana pąka zależy od pory roku.",
-    "pets.kind.access": "Płatny dostęp do strefy"
+    "pets.kind.access": "Płatny dostęp do strefy",
+    "pets.rotate_model": "Przeciągnij, aby obrócić",
+    "pets.status.unverified": "Dostępność niepotwierdzona"
   }
 }

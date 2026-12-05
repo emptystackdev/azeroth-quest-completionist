@@ -30,17 +30,26 @@ function Companions.ItemName(item)
     return C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item)
 end
 
+local function speciesInfo(id)
+    local journal = C_PetJournal
+    return journal and journal.GetPetInfoTableBySpeciesID and journal.GetPetInfoTableBySpeciesID(id)
+end
+
+function Companions.ModelInfo(entry)
+    local info = speciesInfo(entry.id)
+    return entry.display or (info and info.displayID), entry.creature or (info and info.creatureID)
+end
+
 function Companions.SourceText(entry)
     if entry.source then return L("pets.source." .. entry.source) end
-    local journal = C_PetJournal
-    local info = journal and journal.GetPetInfoTableBySpeciesID and journal.GetPetInfoTableBySpeciesID(entry.id)
+    local info = speciesInfo(entry.id)
     if info and info.sourceText and info.sourceText:find("%S") then return info.sourceText end
     return L("pets.source_unknown")
 end
 
 function Companions.List(showPaid, onlyMissing, query)
     local owned, ready = readCollection()
-    local rows, counts = {}, {total = 0, owned = 0, unknownSource = 0, ready = ready}
+    local rows, counts = {}, {total = 0, owned = 0, target = 0, unknownSource = 0, ready = ready}
     local lower = strlower or string.lower
     query = lower((query or ""):match("^%s*(.-)%s*$"))
 
@@ -50,10 +59,12 @@ function Companions.List(showPaid, onlyMissing, query)
         if not showPaid and paidKinds[kind] then return end
 
         local info = owned[id]
+        local confirmed = source and kind ~= "edition" and kind ~= "historical"
         counts.total = counts.total + 1
         if info then counts.owned = counts.owned + 1 end
-        if not source then counts.unknownSource = counts.unknownSource + 1 end
-        if onlyMissing and (info or not ready) then return end
+        if info or confirmed then counts.target = counts.target + 1 end
+        if not confirmed then counts.unknownSource = counts.unknownSource + 1 end
+        if onlyMissing and (info or not ready or not confirmed) then return end
 
         local name = info and info.name or pet.name
         local itemName = query ~= "" and pet.item and Companions.ItemName(pet.item)
@@ -65,9 +76,10 @@ function Companions.List(showPaid, onlyMissing, query)
 
         rows[#rows + 1] = {
             id = id, name = name, icon = info and info.icon or pet.icon,
-            item = pet.item,
+            item = pet.item, display = info and info.displayID,
+            creature = info and info.creatureID or pet.creature,
             kind = kind, source = pet.source, point = source and source.point,
-            status = info and "owned" or ready and "missing" or "unknown",
+            status = info and "owned" or not confirmed and "unverified" or ready and "missing" or "unknown",
         }
     end
 
