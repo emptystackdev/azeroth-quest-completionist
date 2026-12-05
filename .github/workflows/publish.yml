@@ -119,57 +119,7 @@ jobs:
             gh release upload "$TAG" "$ARCHIVE" --repo "$GITHUB_REPOSITORY"
           fi
           jq -r '.body // ""' release.json > changelog.md
-          if grep -Eq '^\[CurseForge file\]\(https://www\.curseforge\.com/wow/addons/azeroth-quest-completionist/files/[0-9]+\)
-            echo 'already-uploaded=true' >> "$GITHUB_OUTPUT"
-          fi
-      - name: Upload beta or release to CurseForge
-        id: curseforge
-        if: steps.github-release.outputs.already-uploaded != 'true'
-        env:
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          if [[ -z "$CF_API_TOKEN" ]]; then
-            echo "::error::Set the CF_API_TOKEN repository secret and re-run this job."
-            exit 1
-          fi
-
-          jq -n --arg name "Azeroth Quest Completionist $VERSION" \
-            --arg type "$RELEASE_TYPE" --rawfile notes changelog.md '{
-              displayName: $name,
-              releaseType: $type,
-              changelog: $notes,
-              changelogType: "markdown",
-              gameVersions: [17053],
-              relations: {projects: [
-                {slug: "questie", projectID: "334372", type: "requiredDependency"},
-                {slug: "questiedb", projectID: "1696795", type: "requiredDependency"}
-              ]}
-            }' > metadata.json
-          curl --silent --show-error --fail-with-body --max-time 120 \
-            --header "X-Api-Token: $CF_API_TOKEN" \
-            --form 'metadata=<metadata.json;type=application/json' \
-            --form "file=@$ARCHIVE;type=application/zip" \
-            --output curseforge.json \
-            "https://wow.curseforge.com/api/projects/$CURSEFORGE_PROJECT/upload-file" || {
-              echo 'CurseForge upload failed. Check the author dashboard before retrying.' >&2
-              if [[ -s curseforge.json ]]; then
-                jq -r '.errorMessage // .message // empty' curseforge.json 2>/dev/null >&2 || true
-              fi
-              exit 1
-            }
-          file_id=$(jq -er '.id | select(type == "number" and . > 0 and . == floor)' curseforge.json)
-          echo "file-id=$file_id" >> "$GITHUB_OUTPUT"
-          echo "CurseForge accepted file $file_id for review." >> "$GITHUB_STEP_SUMMARY"
-      - name: Link CurseForge file on the GitHub release
-        if: steps.curseforge.outputs.file-id != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FILE_ID: ${{ steps.curseforge.outputs.file-id }}
-        run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > changelog.md
-          printf '\n[CurseForge file](https://www.curseforge.com/wow/addons/azeroth-quest-completionist/files/%s)\n' "$FILE_ID" >> changelog.md
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file changelog.md
- changelog.md; then
+          if grep -Eq '^\[CurseForge file\]\(https://www\.curseforge\.com/wow/addons/azeroth-quest-completionist/files/[0-9]+\)$' changelog.md; then
             echo 'already-uploaded=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Upload beta or release to CurseForge
