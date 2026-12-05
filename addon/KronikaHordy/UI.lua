@@ -657,6 +657,7 @@ function UI.Update(summary)
     UI.loading, UI.zoneReady = false, true
     UI.summary, UI.zoneError = summary, nil
     UI.Layout(); UI.Render(); UI.RenderOverall()
+    UI.RefreshDungeonRun(summary)
 end
 
 function UI.Render()
@@ -903,6 +904,7 @@ local function showCard(title, subtitle, sections, previous, page, quest)
     f.report:SetShown(quest ~= nil)
     f.afterDismiss = nil
     f.chainRequest = nil
+    f.dungeonRun = nil
     f.back:SetShown(previous ~= nil)
     f.paging = page and page.change
     local hasPages = page ~= nil and page.total > 1
@@ -1065,9 +1067,9 @@ function UI.OpenLanguage(afterDismiss)
     UI.questCard.afterDismiss = afterDismiss
 end
 
-local function questAction(q, previous, title, status, height)
+local function questAction(q, previous, title, status, height, hideZone)
     status = status or questStatus(q)
-    local zone = KH.Adapter.QuestZone(q)
+    local zone = not hideZone and KH.Adapter.QuestZone(q)
     return {
         label = (title or q.name) .. "\n" .. status .. (zone and "  ·  " .. zone or ""),
         detail = true,
@@ -1345,6 +1347,99 @@ local checklistPhases = {
     {"optional", "guide.phase_optional"},
 }
 
+local function dungeonQuestAction(q, previous, detail)
+    local status = questStatus(q)
+    if detail then status = q.status == "active" and detail or (status .. "\n" .. detail) end
+    return questAction(q, previous, nil, status, nil, true)
+end
+
+local function turnInSections(quests, back)
+    local sections = {}
+    for _, group in ipairs(KH.DungeonGuide.TurnIns(quests)) do
+        local actions = {}
+        for _, q in ipairs(group.quests) do
+            actions[#actions + 1] = dungeonQuestAction(q, back, KH.Adapter.QuestFinish(q)[1])
+        end
+        addSection(sections, string.format("%s (%d)", group.location, #group.quests), nil, actions)
+    end
+    return sections
+end
+
+function UI.OpenDungeonRun(summary, previous, wing, scrollOffset)
+    local guide = KH.DungeonGuide
+    local run = guide.Run(summary, wing)
+    local sections, wingActions = {}, {}
+    local function reopen()
+        UI.OpenDungeonRun(summary, previous, wing)
+    end
+    if wing then
+        wingActions[1] = {label = L("guide.run_all_wings"), run = function()
+            UI.OpenDungeonRun(summary, previous)
+        end}
+    else
+        for _, name in ipairs(run.wings) do
+            wingActions[#wingActions + 1] = {label = guide.WingName(name), run = function()
+                UI.OpenDungeonRun(summary, previous, name)
+            end}
+        end
+    end
+
+    local subtitle = L("guide.run_title")
+    if wing then subtitle = subtitle .. " / " .. guide.WingName(wing) end
+    local turnIns
+    if #run.ready > 0 then
+        turnIns = {{label = L("status.ready") .. " (" .. #run.ready .. ")", run = function()
+            showCard(summary.zoneName, L("status.ready"), turnInSections(run.ready, reopen), reopen)
+        end}}
+    end
+    addSection(sections, L("guide.run_check"), string.format(L("guide.run_summary"), run.active, #run.ready), turnIns)
+
+    addSection(sections, L("guide.run_select_wing"), nil, wingActions)
+
+    for _, stage in ipairs(run.stages) do
+        local actions = {}
+        for _, row in ipairs(stage.rows) do
+            local quest, detail = row.quest, row.detail
+            if not detail and quest.status ~= "active" and quest.status ~= "ready" then
+                detail = KH.Adapter.QuestStart(quest, false)[1]
+            end
+            actions[#actions + 1] = dungeonQuestAction(quest, reopen, detail)
+        end
+        addSection(sections, stage.title, stage.note, actions)
+    end
+    local unplaced, inside = {}, {}
+    for _, row in ipairs(run.unplaced) do
+        unplaced[#unplaced + 1] = dungeonQuestAction(row.quest, reopen, row.detail)
+    end
+    for _, quest in ipairs(run.inside) do
+        inside[#inside + 1] = dungeonQuestAction(quest, reopen, KH.Adapter.QuestStart(quest, false)[1])
+    end
+    addSection(sections, L("guide.run_unplaced"), nil, unplaced)
+    addSection(sections, L("guide.phase_inside"), nil, inside)
+    if #run.stages == 0 and #inside == 0 and #unplaced == 0 and #run.ready == 0 then
+        addSection(sections, L("guide.status"), L("guide.run_empty"))
+    end
+    showCard(summary.zoneName, subtitle, sections, previous)
+    local card = UI.questCard
+    card.dungeonRun = {summary = summary, previous = previous, wing = wing}
+    if scrollOffset and scrollOffset > 0 then
+        card.scroll:SetVerticalScroll(math.min(scrollOffset, card.scroll:GetVerticalScrollRange()))
+    end
+end
+
+function UI.DungeonRunVisible()
+    local card = UI.questCard
+    return card and card.dungeonRun and card:IsShown()
+end
+
+function UI.RefreshDungeonRun(summary)
+    if not UI.DungeonRunVisible() then return end
+    local card = UI.questCard
+    local run = card.dungeonRun
+    local activeSummary = summary.zoneID == run.summary.zoneID and summary or run.summary
+    UI.OpenDungeonRun(activeSummary, run.previous, run.wing, card.scroll:GetVerticalScroll())
+end
+
 function UI.OpenGuide(summary, previous)
     summary = summary or UI.summary
     if not summary then return end
@@ -1359,21 +1454,44 @@ function UI.OpenGuide(summary, previous)
         stories[#stories + 1] = {label = storyTitle(story), run = function() UI.OpenStory(story, back) end}
     end
     if adapter.IsDungeon(zoneID) then
-        local groups, note, steps, noteTitle, tips = KH.DungeonGuide.Checklist(summary)
+        local guide = KH.DungeonGuide
+        local groups, note, steps, noteTitle, tips = guide.Checklist(summary)
         for _, step in ipairs(steps) do
             addSection(sections, step.title, step.body, step.quest and {questAction(step.quest, back)})
         end
+        addSection(sections, L("guide.run_title"), nil, {
+            {label = L("guide.run_open"), run = function() UI.OpenDungeonRun(summary, back) end},
+        })
+        if #groups.ready > 0 then
+            addSection(sections, L("status.ready"), nil, {
+                {label = L("status.ready") .. " (" .. #groups.ready .. ")", run = function()
+                    showCard(summary.zoneName, L("status.ready"), turnInSections(groups.ready, back), back)
+                end},
+            })
+        end
         addSection(sections, noteTitle or L("guide.before_title"), note)
         for _, tip in ipairs(tips or {}) do addSection(sections, L(tip[1]), L(tip[2])) end
+        if zoneID == 978 or zoneID == 1176 then
+            local itemCount = C_Item and C_Item.GetItemCount or GetItemCount
+            local haveMallet = itemCount and (itemCount(9240) or 0) > 0
+            addSection(sections, L("guide.run_before"), L(haveMallet and "guide.run_mallet_have" or "guide.run_mallet_group"))
+        end
         addSection(sections, L("guide.entrance"), nil,
             waypointActions(adapter.DungeonEntrance(zoneID, summary.zoneName)))
         for _, phase in ipairs(checklistPhases) do
             local actions = {}
-            for _, q in ipairs(groups[phase[1]]) do actions[#actions + 1] = questAction(q, back) end
+            for _, q in ipairs(groups[phase[1]]) do
+                local detail
+                if phase[1] == "before" or phase[1] == "preparation" or phase[1] == "outside"
+                    or phase[1] == "inside" or phase[1] == "optional" then
+                    detail = adapter.QuestStart(q, false)[1]
+                    if q.breadcrumb then
+                        detail = detail and (detail .. "\n" .. L("guide.run_breadcrumb")) or L("guide.run_breadcrumb")
+                    end
+                end
+                actions[#actions + 1] = dungeonQuestAction(q, back, detail)
+            end
             addSection(sections, L(phase[2]), nil, actions)
-        end
-        if #sections == 0 then
-            addSection(sections, L("guide.status"), L("guide.no_goals"))
         end
         addSection(sections, L("lore.stories"), nil, stories)
         showCard(summary.zoneName, L("guide.checklist"), sections, previous)

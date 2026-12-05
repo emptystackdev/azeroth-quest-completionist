@@ -312,9 +312,9 @@ local function nextRouteStep(route, quests)
     return {title = L(route.title), body = body, quest = quest}
 end
 
-function Guide.Checklist(summary)
+function Guide.Checklist(summary, snapshot)
     local adapter = KH.Adapter
-    local snapshot = adapter.Snapshot()
+    snapshot = snapshot or adapter.Snapshot()
     local plan = plans[summary.zoneID] or {}
     local groups, quests = {}, {}
     for _, phase in ipairs(phases) do groups[phase] = {} end
@@ -361,5 +361,122 @@ function Guide.Checklist(summary)
         local factionKey = plan.factionNote[UnitFactionGroup("player")]
         if factionKey then note = note .. "\n" .. L(factionKey) end
     end
-    return groups, note, steps, plan.noteTitle and L(plan.noteTitle), plan.tips
+    return groups, note, steps, plan.noteTitle and L(plan.noteTitle), plan.tips, quests
+end
+
+local function stageTitle(title)
+    if title:find("guide.", 1, true) == 1 then return L(title) end
+    return title
+end
+
+function Guide.WingName(wing)
+    local key = wing:lower():gsub(" ", "_")
+    return L("guide.run_wing_" .. key)
+end
+
+local function matchesTarget(objective, target)
+    if type(target) == "number" then return objective.index == target end
+    local text = objective.text:lower():gsub("’", "'")
+    return text:find(target:lower(), 1, true) ~= nil
+end
+
+local function goalRow(q, goal, live)
+    local target = type(goal) == "table" and goal[2]
+    local lines = {}
+    for _, objective in ipairs(live) do
+        if not target or matchesTarget(objective, target) then
+            lines[#lines + 1] = objective.text .. (objective.done and L("quest.objective_done_suffix") or "")
+        end
+    end
+    local hint = target and goal[3] and L(goal[3])
+    if hint then table.insert(lines, 1, hint) end
+    return {quest = q, detail = #lines > 0 and table.concat(lines, "\n") or nil}
+end
+
+local turnInStops = {
+    [2768] = "Gadgetzan", [2865] = "Gadgetzan", [3042] = "Gadgetzan",
+    [3527] = "Steamwheedle Port", [2770] = "Shimmering Flats",
+    [2936] = "Sen'jin Village", [96775] = "Gev'rek",
+    [95775] = "Grom'gol Base Camp", [95776] = "Grom'gol Base Camp",
+    [95789] = "Booty Bay", [95791] = "Booty Bay",
+    [2202] = "Kargath", [2339] = "Kargath",
+}
+
+function Guide.TurnIns(quests)
+    local groups, byLocation = {}, {}
+    for _, q in ipairs(quests) do
+        local location = turnInStops[q.id] or KH.Adapter.FinishZone(q) or L("guide.run_finish_unknown")
+        if not byLocation[location] then
+            local group = {location = location, quests = {}}
+            byLocation[location] = group
+            groups[#groups + 1] = group
+        end
+        local entries = byLocation[location].quests
+        entries[#entries + 1] = q
+    end
+    return groups
+end
+
+function Guide.Run(summary, wing, snapshot)
+    snapshot = snapshot or KH.Adapter.Snapshot()
+    local groups, _, _, _, _, quests = Guide.Checklist(summary, snapshot)
+    local stages = (KH.DungeonRunStages or {})[summary.zoneID] or {}
+    local result = {stages = {}, wings = {}, active = 0, ready = groups.ready, inside = {}, unplaced = {}}
+    local eligible, covered, objectives, wings = {}, {}, {}, {}
+    for _, q in ipairs(groups.run) do eligible[q.id] = true end
+    for _, q in ipairs(groups.ready) do eligible[q.id] = true end
+    for _, q in ipairs(groups.inside) do eligible[q.id] = true end
+
+    for _, stage in ipairs(stages) do
+        local stageWing = stage.wing
+        local sharedEntrance = stageWing == "Both entrances"
+        if stageWing and not sharedEntrance and not wings[stageWing] then
+            result.wings[#result.wings + 1] = stageWing
+            wings[stageWing] = true
+        end
+        if not wing or not stageWing or wing == stageWing or (sharedEntrance and wing ~= "Princess") then
+            local rows = {}
+            for index = 2, #stage do
+                local goal = stage[index]
+                local id = type(goal) == "table" and goal[1] or goal
+                local quest = quests[id]
+                if quest == nil then
+                    quest = KH.Adapter.CardQuest(id, snapshot) or false
+                    quests[id] = quest
+                end
+                -- Explicit in-run stops can also cover quest chains listed under
+                -- outside preparation, e.g. the scepter parts in Maraudon.
+                if quest and (eligible[id] or quest.status == "active" or quest.status == "ready") then
+                    covered[id] = true
+                    if not objectives[id] then objectives[id] = KH.Adapter.LiveObjectives(quest) end
+                    rows[#rows + 1] = goalRow(quest, goal, objectives[id])
+                end
+            end
+            if #rows > 0 then
+                local title = stageTitle(stage[1])
+                if stageWing and not wing then title = Guide.WingName(stageWing) .. " / " .. title end
+                result.stages[#result.stages + 1] = {
+                    title = title, note = stage.note and L(stage.note), rows = rows,
+                }
+            end
+        end
+    end
+
+    for _, quest in ipairs(groups.inside) do
+        if not covered[quest.id] and not wing then result.inside[#result.inside + 1] = quest end
+    end
+    if not wing then
+        for _, phase in ipairs({"run", "uncertain"}) do
+            for _, quest in ipairs(groups[phase]) do
+                if quest.status == "active" and not covered[quest.id] then
+                    result.unplaced[#result.unplaced + 1] = goalRow(quest, quest.id, KH.Adapter.LiveObjectives(quest))
+                    covered[quest.id] = true
+                end
+            end
+        end
+    end
+    for id in pairs(covered) do
+        if quests[id].status == "active" then result.active = result.active + 1 end
+    end
+    return result
 end

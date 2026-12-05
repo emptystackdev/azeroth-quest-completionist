@@ -722,13 +722,13 @@ function A.ReverseChainLinks(id)
     return reverseChains and reverseChains[id]
 end
 
-function A.StartZone(q)
-    local start = query(q.id, "startedBy")
-    if type(start) ~= "table" then return nil end
+local function endpointZone(q, field)
+    local entry = query(q.id, field)
+    if type(entry) ~= "table" then return nil end
     local preferred = q.zoneOrSort
     local first
-    for i, read in ipairs({db.QueryNPCSingle, db.QueryObjectSingle}) do
-        for _, entityID in ipairs(start[i] or {}) do
+    for index, read in ipairs({db.QueryNPCSingle, db.QueryObjectSingle}) do
+        for _, entityID in ipairs(entry[index] or {}) do
             local spawns = call(read, entityID, "spawns")
             for _, area in ipairs(sortedAreas(spawns or {}, preferred)) do
                 local parent = call(zones.GetParentZoneId, zones, area) or area
@@ -738,6 +738,33 @@ function A.StartZone(q)
         end
     end
     return first and A.ZoneName(first) or nil
+end
+
+function A.StartZone(q)
+    return endpointZone(q, "startedBy")
+end
+
+function A.FinishZone(q)
+    return endpointZone(q, "finishedBy")
+end
+
+function A.QuestFinish(q)
+    return endpoints(query(q.id, "finishedBy"), q.zoneOrSort)
+end
+
+function A.LiveObjectives(q)
+    local result = {}
+    if not q.active then return result end
+    for index, objective in ipairs(call(C_QuestLog.GetQuestObjectives, q.id) or {}) do
+        if type(objective.text) == "string" and objective.text ~= "" then
+            result[#result + 1] = {
+                index = index,
+                text = objective.text,
+                done = objective.finished == true or objective.finished == 1,
+            }
+        end
+    end
+    return result
 end
 
 local reputationRanks = {
@@ -804,13 +831,8 @@ function A.Details(q)
             if type(line) == "string" and line ~= "" then table.insert(goals, line) end
         end
     end
-    if q.active then
-        for _, objective in ipairs(call(C_QuestLog.GetQuestObjectives, q.id) or {}) do
-            if type(objective.text) == "string" and objective.text ~= "" then
-                local finished = objective.finished == true or objective.finished == 1
-                table.insert(objectives, objective.text .. (finished and L("quest.objective_done_suffix") or ""))
-            end
-        end
+    for _, objective in ipairs(A.LiveObjectives(q)) do
+        table.insert(objectives, objective.text .. (objective.done and L("quest.objective_done_suffix") or ""))
     end
     local seenItems = {}
     local function objectiveItem(id, kind, fallback)

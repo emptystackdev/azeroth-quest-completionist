@@ -8,7 +8,7 @@ Track quests and plan dungeon runs in **World of Warcraft: Forever**. Open the a
 
 ## Install
 
-Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `KronikaHordy` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.13.0-beta.7**. See the [addon guide](addon/KronikaHordy/README.md) for details.
+Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `KronikaHordy` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.14.0-beta.1**. See the [addon guide](addon/KronikaHordy/README.md) for details.
 
 ## Report a bug
 

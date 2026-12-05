@@ -617,6 +617,7 @@ assert(loadfile(ADDON_PATH.."QuestNotes.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."ZoneLore.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."QuestStories.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."Compendium.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."DungeonRunStages.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."DungeonGuide.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."QuestProgress.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."UI.lua"))("KronikaHordy",KH)
@@ -2165,6 +2166,118 @@ test("Zul'Farrak and completion use the correct faction and quest stage", functi
     ui.questCard:Hide()
     UnitFactionGroup, completedIDs = savedFaction, savedCompleted
 end)
+
+
+test("run guide covers all 28 dungeons and the separate wings", function()
+    local routes = KH.DungeonRunStages
+    local unique = {}
+    local ids = {16919, 2437, 16611, 1581, 718, 209, 719, 717, 16732, 16544, 133, 1717, 796, 16550,
+        722, 16842, 1337, 978, 2100, 16620, 1477, 1584, 1583, 2557, 16554, 2017, 2057, 16667}
+    for _, id in ipairs(ids) do
+        assert(routes[id] and #routes[id] >= 2, id)
+        assert(not unique[routes[id]], id)
+        unique[routes[id]] = true
+    end
+    eq(#ids, 28)
+    for _, stages in pairs(routes) do
+        local canonical = type(stages) == "table" and unique[stages]
+        assert(canonical)
+        for _, stage in ipairs(stages) do
+            assert(type(stage[1]) == "string" and #stage > 1)
+        end
+    end
+    for area, count in pairs({[796] = 4, [1583] = 2, [2557] = 3, [2017] = 2, [2100] = 3}) do
+        local run = KH.DungeonGuide.Run({zoneID = area, rows = {}})
+        eq(#run.wings, count)
+    end
+end)
+
+test("Zul'Farrak separates the tablet click from the two live loot objectives", function()
+    local faction, objectives = UnitFactionGroup, C_QuestLog.GetQuestObjectives
+    local priorActive, priorReady = activeIDs, readyIDs
+    UnitFactionGroup = function() return "Horde" end
+    activeIDs = {[3527] = true, [2936] = true, [3042] = true, [2865] = true, [2768] = true}
+    readyIDs = {[2936] = true, [2865] = true, [2768] = true}
+    local secondDone = false
+    C_QuestLog.GetQuestObjectives = function(id)
+        if id == 3527 then
+            return {{text = "1/1 First Mosh'aru Tablet", finished = true},
+                {text = (secondDone and "1" or "0") .. "/1 Second Mosh'aru Tablet", finished = secondDone}}
+        elseif id == 3042 then
+            return {{text = "17/20 Troll Temper", finished = false}}
+        end
+        return {}
+    end
+    local summary, fixtures = zulfarrakFixture(false)
+    local guide = KH.DungeonGuide
+    local run = guide.Run(summary)
+    eq(run.active, 2)
+    eq(#run.ready, 3)
+    local stages = {}
+    for _, step in ipairs(run.stages) do stages[step.title] = step.rows end
+    eq(stages["Theka the Martyr"][2].quest.id, 2936)
+    assert(stages["Theka the Martyr"][3].detail:find("1/1 First Mosh'aru Tablet", 1, true))
+    assert(not stages["Theka the Martyr"][3].detail:find("Second Mosh'aru Tablet", 1, true))
+    assert(stages["Hydromancer Velratha"][1].detail:find("0/1 Second Mosh'aru Tablet", 1, true))
+
+    local ui = KH.UI
+    ui.OpenDungeonRun(summary)
+    local scroller = ui.questCard.scroll
+    scroller.GetVerticalScroll = function() return 19 end
+    scroller.GetVerticalScrollRange = function() return 900 end
+    assert(ui.questCard.copyText:find("17/20 Troll Temper", 1, true))
+    assert(ui.questCard.copyText:find("0/1 Second Mosh'aru Tablet", 1, true))
+    secondDone, readyIDs[3527] = true, true
+    ui.Update(summary)
+    assert(ui.questCard.copyText:find("1/1 Second Mosh'aru Tablet", 1, true))
+    assert(ui.questCard.copyText:find("Do oddania (4)", 1, true))
+    ui.questCard.actions[1].action()
+    assert(ui.questCard.copyText:find("Gadgetzan (2)", 1, true))
+    assert(ui.questCard.copyText:find("Steamwheedle Port (1)", 1, true))
+    ui.questCard:Hide()
+    scroller.GetVerticalScroll, scroller.GetVerticalScrollRange = nil, nil
+    for id in pairs(fixtures) do data[id] = nil end
+    UnitFactionGroup, C_QuestLog.GetQuestObjectives = faction, objectives
+    activeIDs, readyIDs = priorActive, priorReady
+end)
+
+test("Maraudon routes show the correct scepter parts and filter each faction", function()
+    local faction, objectives, priorActive = UnitFactionGroup, C_QuestLog.GetQuestObjectives, activeIDs
+    local ids = {[7044] = "Legends of Maraudon", [7064] = "Corruption of Earth and Seed",
+        [7065] = "Corruption of Earth and Seed", [93404] = "Rot and Regret"}
+    for id, name in pairs(ids) do data[id] = {name = name, zoneOrSort = 2100, requiredRaces = 0} end
+    activeIDs = {[7044] = true, [7064] = true, [93404] = true}
+    C_QuestLog.GetQuestObjectives = function(id)
+        if id == 7044 then
+            return {{text = "0/1 Celebrian Diamond"}, {text = "1/1 Celebrian Rod", finished = true}}
+        end
+        return {}
+    end
+    local guide = KH.DungeonGuide
+    local summary = {zoneID = 2100, zoneName = "Maraudon", rows = {}}
+    local function stage(run, title)
+        for _, candidate in ipairs(run.stages) do
+            if candidate.title == title then return candidate end
+        end
+    end
+    assert(stage(guide.Run(summary, "Orange"), "Noxxion").rows[1].detail:find("1/1 Celebrian Rod", 1, true))
+    assert(stage(guide.Run(summary, "Purple"), "Lord Vyletongue").rows[1].detail:find("0/1 Celebrian Diamond", 1, true))
+    local princess = guide.Run(summary, "Princess")
+    eq(stage(princess, "Noxxion"), nil)
+    eq(stage(princess, "Lord Vyletongue"), nil)
+    eq(stage(princess, "Rotgrip").rows[1].quest.id, 93404)
+    eq(stage(princess, "Princess Theradras").rows[1].quest.id, 7064)
+
+    UnitFactionGroup = function() return "Alliance" end
+    data[7064].requiredRaces = 2
+    activeIDs[7064], activeIDs[7065] = nil, true
+    princess = guide.Run(summary, "Princess")
+    eq(#stage(princess, "Princess Theradras").rows, 1)
+    eq(stage(princess, "Princess Theradras").rows[1].quest.id, 7065)
+    for id in pairs(ids) do data[id] = nil end
+    UnitFactionGroup, C_QuestLog.GetQuestObjectives, activeIDs = faction, objectives, priorActive
+end)
+
 
 if EXPORT_PREVIEW then
     if PREVIEW_QUEST == 978 then
