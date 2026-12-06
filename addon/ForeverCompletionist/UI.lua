@@ -1984,11 +1984,15 @@ function UI.RefreshLibrary()
     if card and card:IsShown() and card.refreshLibrary then card.refreshLibrary() end
 end
 
-local function collectionMeta(entry)
+local function collectionMeta(entry, includeSource)
     local status = L("pets.status." .. entry.status)
-    if entry.kind == "unknown" and entry.status == "unverified" then return status end
-    local kind = entry.kind == "pvp" and L("mounts.kind.pvp") or L("pets.kind." .. entry.kind)
-    return kind .. "  ·  " .. status
+    local faction = entry.faction or (entry.source and "shared")
+    local meta = faction and L("collections.faction." .. faction) .. "  ·  " .. status or status
+    if includeSource and entry.kind ~= "unknown" then
+        local kind = entry.kind == "pvp" and L("mounts.kind.pvp") or L("pets.kind." .. entry.kind)
+        meta = meta .. "  ·  " .. kind
+    end
+    return meta
 end
 
 local function openCreatureEntry(collection, entry)
@@ -1997,7 +2001,7 @@ local function openCreatureEntry(collection, entry)
     local actions = point and waypointActions({point}, point.title .. " · " .. bookLocation(point), true)
     addSection(sections, L("pets.obtain"), collection.provider.SourceText(entry), actions)
     if entry.level then
-        local requirement = entry.kind == "quest" and L("mounts.class_level", entry.level)
+        local requirement = entry.class and L("mounts.class_level", L("mounts.class." .. entry.class), entry.level)
             or L("mounts.level." .. entry.level)
         addSection(sections, L("mounts.riding"), requirement)
     end
@@ -2005,7 +2009,7 @@ local function openCreatureEntry(collection, entry)
         local itemName = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(entry.item)
         addSection(sections, L(collection.locale .. ".item"), itemName and (itemName .. "  ·  #" .. entry.item) or "#" .. entry.item)
     end
-    showCard(entry.name, collectionMeta(entry) .. "  ·  #" .. entry.id, sections,
+    showCard(entry.name, collectionMeta(entry, true) .. "  ·  #" .. entry.id, sections,
         function() UI.questCard:Hide() end, nil, nil, {entry = entry, collection = collection})
 end
 
@@ -2018,8 +2022,21 @@ local function createCreatureList(parent, view, locale, provider, paidPreference
     panel:SetAllPoints()
     local collection = {panel = panel, page = 1, rows = {}, view = view,
         locale = locale, provider = provider, paidPreference = paidPreference}
-    local heading = label(panel, "GameFontNormal", INSET, -122, CONTENT_WIDTH)
+    local heading = label(panel, "GameFontNormal", INSET, -122, 172)
     heading:SetText(L(locale .. ".title"))
+    heading:SetWordWrap(false)
+    collection.scopeTabs = {}
+    local scopeLabels = {"collections.scope.faction", "collections.scope.account"}
+    for index, key in ipairs(scopeLabels) do
+        local tab = button(panel, L(key), INSET + 174, -115, 100, function()
+            KronikaAzerothPreferences.collectionAccountWide = index == 2
+            for _, list in pairs(UI.collections) do list.page = 1 end
+            UI.RenderCollections()
+        end, "tab", 12)
+        selectionMarker(tab)
+        collection.scopeTabs[index] = tab
+    end
+    fitTabRow(collection.scopeTabs, INSET + 174, -115, CONTENT_WIDTH - 174, 12)
     local bar = CreateFrame("StatusBar", nil, panel)
     collection.bar = bar
     bar:SetSize(CONTENT_WIDTH, 18)
@@ -2054,7 +2071,7 @@ local function createCreatureList(parent, view, locale, provider, paidPreference
             collection.search:ClearFocus()
             openCreatureEntry(collection, entry)
         end, function(entry)
-            return {collectionMeta(entry), provider.SourceText(entry)}
+            return {collectionMeta(entry, true), provider.SourceText(entry)}
         end)
     end
     collection.empty = label(panel, "GameFontHighlight", INSET, -270, CONTENT_WIDTH)
@@ -2080,7 +2097,13 @@ function UI.RenderCollections()
     if not collection then return end
     local showPaid = KronikaAzerothPreferences[collection.paidPreference] ~= false
     local query = collection.search:GetText() or ""
-    local rows, counts = collection.provider.List(showPaid, collection.onlyMissing, query)
+    local accountWide = KronikaAzerothPreferences.collectionAccountWide == true
+    local rows, counts = collection.provider.List(showPaid, collection.onlyMissing, query, accountWide)
+    for index, tab in ipairs(collection.scopeTabs) do
+        local selected = (index == 2) == accountWide
+        tab:SetEnabled(not selected)
+        tab.selected:SetShown(selected)
+    end
     collection.showPaid:SetChecked(showPaid)
     collection.missing:SetChecked(collection.onlyMissing == true)
     collection.searchHint:SetShown(query == "")
@@ -2125,7 +2148,8 @@ function UI.RefreshCollection(view)
     local card = UI.questCard
     local preview = card and card.collection
     if not (card and card:IsShown() and preview and preview.collection.view == view) then return end
-    local rows = preview.collection.provider.List(true, false, tostring(preview.entry.id))
+    local rows = preview.collection.provider.List(true, false, tostring(preview.entry.id),
+        KronikaAzerothPreferences.collectionAccountWide == true)
     for _, entry in ipairs(rows) do
         if entry.id == preview.entry.id and entry.status ~= preview.entry.status then
             openCreatureEntry(preview.collection, entry)

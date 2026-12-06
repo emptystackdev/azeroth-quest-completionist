@@ -48,14 +48,18 @@ function Companions.ModelInfo(entry)
 end
 
 function Companions.SourceText(entry)
-    if entry.source then return L("pets.source." .. entry.source) end
+    if entry.source then
+        local text = L("pets.source." .. entry.source)
+        return sources[entry.source].tradeable and text .. " " .. L("pets.tradeable") or text
+    end
     local info = speciesInfo(entry.id)
     if info and info.sourceText and info.sourceText:find("%S") then return info.sourceText end
     return L("pets.source_unknown")
 end
 
-function Companions.List(showPaid, onlyMissing, query)
+function Companions.List(showPaid, onlyMissing, query, accountWide)
     local owned, ready = readCollection()
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
     local rows, counts = {}, {total = 0, owned = 0, target = 0, unknownSource = 0, ready = ready}
     local lower = strlower or string.lower
     query = lower((query or ""):match("^%s*(.-)%s*$"))
@@ -63,6 +67,8 @@ function Companions.List(showPaid, onlyMissing, query)
     local function add(id, pet)
         local source = sources[pet.source]
         local kind = source and source.kind or "unknown"
+        local petFaction = source and source.faction
+        if not accountWide and faction and petFaction and petFaction ~= faction then return end
         if not showPaid and paidKinds[kind] then return end
 
         local info = owned[id]
@@ -88,7 +94,7 @@ function Companions.List(showPaid, onlyMissing, query)
             id = id, name = name, icon = info and info.icon or pet.icon,
             item = pet.item, display = info and info.displayID,
             creature = info and info.creatureID or pet.creature,
-            kind = kind, source = pet.source, point = source and source.point,
+            kind = kind, source = pet.source, faction = petFaction, point = source and source.point,
             status = info and "owned" or not confirmed and "unverified" or ready and "missing" or "unknown",
         }
     end

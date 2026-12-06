@@ -1313,7 +1313,21 @@ test("companion catalog handles duplicate catches, unknown APIs, item search and
     eq(KH.Companions.List(true, false, "93")[1].status, "owned")
     eq(KH.Companions.List(true, false, "107")[1].status, "owned")
     eq(#KH.Companions.List(true, true, "93"), 0)
-    C_PetJournal = saved
+    local oldFaction = UnitFactionGroup
+    UnitFactionGroup = function() return "Horde" end
+    eq(#KH.Companions.List(true, true, "Prairie Chicken"), 0)
+    local chicken, wholeAccount = KH.Companions.List(true, true, "Prairie Chicken", true)
+    eq(chicken[1].id, 5004); eq(chicken[1].faction, "Alliance")
+    local _, currentFaction = KH.Companions.List(true, true, "Prairie Chicken")
+    eq(wholeAccount.target, currentFaction.target + 1)
+    UnitFactionGroup = function() return "Alliance" end
+    eq(KH.Companions.List(true, true, "Prairie Chicken")[1].id, 5004)
+    local slime = KH.Companions.List(true, true, "Excitable Slime")[1]
+    eq(slime.faction, nil)
+    assert(KH.Companions.SourceText(slime):find("Hordy", 1, true))
+    assert(KH.Companions.SourceText(slime):find("odkupić", 1, true))
+    eq(KH.Companions.List(true, true, "Sprite Darter Hatchling")[1].faction, nil)
+    UnitFactionGroup, C_PetJournal = oldFaction, saved
 end)
 
 test("pet slash command, saved purchase filter, pet cards, and journal events work together", function()
@@ -1379,11 +1393,14 @@ test("mount catalog follows the journal and separates paid, faction, class and u
     local savedJournal, savedFaction, savedClass = C_MountJournal, UnitFactionGroup, UnitClass
     local savedPaid = KronikaAzerothPreferences.showPaidMounts
     local savedCompanionPaid = KronikaAzerothPreferences.showPaidCompanions
+    local savedScope = KronikaAzerothPreferences.collectionAccountWide
+    KronikaAzerothPreferences.collectionAccountWide = nil
     local ui, savedView = KH.UI, KH.settings.view
     local mounts = ui.collections.mounts
     local records = {
         [97] = {"Swift Blue Raptor", 23241, false},
-        [91] = {"Swift Palomino", 23227, false},
+        [91] = {"Swift Palomino", 23227, true, true, 1},
+        [3085] = {"Spectral Bear", 1302661, true},
         [84] = {"Summon Charger", 23214, false},
         [83] = {"Summon Dreadsteed", 23161, false},
         [3067] = {"Pack Kodo", 1301636, false},
@@ -1405,7 +1422,7 @@ test("mount catalog follows the journal and separates paid, faction, class and u
         GetMountInfoByID = function(id)
             local record = records[id]
             if record then
-                return record[1], record[2], 132253, nil, nil, 0, nil, nil, nil, record[4], record[3]
+                return record[1], record[2], 132253, nil, nil, 0, nil, record[5] ~= nil, record[5], record[4], record[3]
             end
         end,
         GetMountInfoExtraByID = function(id)
@@ -1413,8 +1430,14 @@ test("mount catalog follows the journal and separates paid, faction, class and u
         end,
     }
     rows, counts = KH.Mounts.List(true, false, "")
-    eq(#rows, 6); eq(counts.target, 5); eq(counts.owned, 1)
+    eq(#rows, 7); eq(counts.target, 6); eq(counts.owned, 2)
     eq(counts.ready, true); eq(counts.unknownSource, 2)
+    local palomino = KH.Mounts.List(true, false, "palomino", true)[1]
+    eq(palomino.status, "owned"); eq(palomino.faction, "Alliance")
+    local bear, combined = KH.Mounts.List(true, false, "Spectral Bear", true)
+    eq(#bear, 1); eq(bear[1].status, "owned"); eq(bear[1].faction, nil)
+    eq(combined.target, 9); eq(combined.owned, 3)
+    eq(#KH.Mounts.List(false, true, "", true), 4)
     eq(#KH.Mounts.List(true, true, ""), 4)
     eq(#KH.Mounts.List(false, true, ""), 2)
     eq(#KH.Mounts.List(true, false, "PALOMINO"), 0)
@@ -1423,6 +1446,7 @@ test("mount catalog follows the journal and separates paid, faction, class and u
     eq(KH.Mounts.List(true, true, "3067")[1].point.title, "Huey Sunnydale")
     eq(KH.Mounts.List(true, true, "charger")[1].id, 84)
     eq(#KH.Mounts.List(true, false, "zjolnir"), 0)
+    eq(KH.Mounts.List(true, false, "Spectral Bear")[1].status, "owned")
     faction, class = "Horde", "SHAMAN"
 
     addonSlash("mounts")
@@ -1451,9 +1475,22 @@ test("mount catalog follows the journal and separates paid, faction, class and u
     assert(ui.questCard.meta.text:find("Zebrany", 1, true))
     mounts.missing:SetChecked(true); mounts.missing.scripts.OnClick(mounts.missing)
     eq(row.shown, false)
-
     mounts.onlyMissing = nil
+    mounts.search:SetText("palomino"); mounts.search.scripts.OnTextChanged(mounts.search, true)
+    eq(row.shown, false)
+    mounts.scopeTabs[2].scripts.OnClick()
+    eq(row.entry.status, "owned")
+    assert(row.status.text:find("Przymierze", 1, true))
+    assert(row.status.text:find("Zebrany na koncie", 1, true))
+    eq(mounts.scopeTabs[2].selected.shown, true)
+    ui.ShowView("companions")
+    eq(ui.collections.companions.scopeTabs[2].selected.shown, true)
+    ui.collections.companions.scopeTabs[1].scripts.OnClick()
+    ui.ShowView("mounts")
+    eq(row.shown, false)
+    eq(mounts.scopeTabs[1].selected.shown, true)
     mounts.search:SetText("")
+    KronikaAzerothPreferences.collectionAccountWide = savedScope
     UnitFactionGroup, UnitClass, C_MountJournal = savedFaction, savedClass, savedJournal
     KronikaAzerothPreferences.showPaidMounts = savedPaid
     ui.ShowView(savedView)
@@ -1682,7 +1719,8 @@ test("full navigation and filter captions fit in English and Polish", function()
         local instance, login = freshSession({})
         login("PLAYER_LOGIN")
         local ui = instance.UI
-        for _, group in ipairs({ui.viewTabs, ui.overviewTabs, ui.tabs, ui.questTabs, ui.bookMapTabs, ui.bookTabs}) do
+        for _, group in ipairs({ui.viewTabs, ui.overviewTabs, ui.tabs, ui.questTabs, ui.bookMapTabs, ui.bookTabs,
+            ui.collections.mounts.scopeTabs, ui.collections.companions.scopeTabs}) do
             local edge = 0
             for _, tab in ipairs(group) do
                 local rect = bounds(tab, ui.frame)

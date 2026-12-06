@@ -34,12 +34,10 @@ function Mounts.SourceText(entry)
     return L("mounts.source_unknown")
 end
 
-local function eligible(source, faction, class)
-    return not source
-        or (not source.faction or source.faction == faction) and (not source.class or source.class == class)
-end
+-- C_MountJournal returns Enum.PvPFaction for faction-specific mounts.
+local journalFactions = {[0] = "Horde", [1] = "Alliance"}
 
-function Mounts.List(showPaid, onlyMissing, query)
+function Mounts.List(showPaid, onlyMissing, query, accountWide)
     local rows, counts = {}, {total = 0, owned = 0, target = 0, unknownSource = 0, ready = false}
     local journal = C_MountJournal
     if not (journal and journal.GetMountIDs and journal.GetMountInfoByID) then return rows, counts end
@@ -57,15 +55,19 @@ function Mounts.List(showPaid, onlyMissing, query)
     local lower = strlower or string.lower
     query = lower((query or ""):match("^%s*(.-)%s*$"))
     for id in pairs(mountIDs) do
-        local name, spell, icon, _, _, sourceType, _, _, _, hidden, collected = journal.GetMountInfoByID(id)
+        local name, spell, icon, _, _, sourceType, _, factionSpecific, factionID, hidden, collected = journal.GetMountInfoByID(id)
         if name and type(collected) == "boolean" then hasJournalData = true end
         local data = catalog[id]
         local source = data and sources[data.source]
         local kind = source and source.kind or "unknown"
         local paid = kind == "shop" or kind == "access" or sourceType == 10
-        local visible = collected or eligible(source, faction, class)
-            and (source or not hidden and name and not name:match("^%[PH%]"))
-        if name and visible and (showPaid or not paid) then
+        local mountFaction = factionSpecific and journalFactions[factionID] or nil
+        if source then mountFaction = source.faction end
+        local mountClass = source and source.class
+        local inScope = accountWide or (not mountFaction or mountFaction == faction)
+            and (not mountClass or mountClass == class)
+        local visible = source or collected or not hidden and name and not name:match("^%[PH%]")
+        if name and inScope and visible and (showPaid or not paid) then
             local known = source ~= nil
             counts.total = counts.total + 1
             if collected then counts.owned = counts.owned + 1 end
@@ -76,7 +78,7 @@ function Mounts.List(showPaid, onlyMissing, query)
             local item = data and data.item
             local entry = {
                 id = id, name = name, icon = icon, item = item, spell = spell, kind = kind,
-                source = data and data.source, level = data and data.level,
+                source = data and data.source, level = data and data.level, faction = mountFaction, class = mountClass,
                 point = source and (source.point or source.points and source.points[faction]),
                 status = collected and "owned" or not known and "unverified" or collected == false and "missing" or "unknown",
             }

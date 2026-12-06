@@ -22,6 +22,12 @@ Open **Books** or **`/fc books`** for the Forever library catalog. Search by tit
 
 The catalog adapts location data from [Librarian Books Forever](https://www.curseforge.com/wow/addons/librarian-forever/files/9944606) by Nacho Roca. The package includes its [MIT notice](addon/ForeverCompletionist/Licenses/Librarian-MIT.txt).
 
+## Collection scope
+
+**My faction** shows shared entries and sources accessible to the current faction and class. **Whole account** includes both factions and other classes. The selected scope applies to the Pets and Mounts lists and their progress bars. Each collectible counts once within that scope. Cards display faction, account ownership and any known riding requirements separately.
+
+A faction-specific pet quest is assigned to its documented faction. Pets with a tradable teaching item stay available in both views, even if a vendor or quest giver serves only one side. [Forever companion sources](https://www.wowhead.com/forever/guide/lotr-a-collectors-guide-to-wow-forever-34946)
+
 ## Companion pets
 
 Open **Pets** or **`/fc pets`** to browse companions in WoW: Forever. The list reads your account collection from the game journal. Search by pet, source, species ID or teaching item ID. Pet cards show a draggable in-game model, acquisition steps where known, and a map point where one has been verified. Pets from the original 2004 Collector’s Edition and discontinued promotions appear only when they are in your journal. Entries with unconfirmed sources are searchable in the full list. **Only missing** shows uncollected entries with a documented Forever source. The progress target includes those sources and any other pets you already own.
@@ -34,7 +40,7 @@ Species data comes from [Forever’s BattlePetSpecies table](https://wago.tools/
 
 Open **Mounts** or **`/fc mounts`** to browse the Forever Mount Journal with acquisition notes in English or Polish. Search by name, source, Mount ID, spell ID or teaching item. Turn on **Only missing** for uncollected mounts with a documented source. Clear **Show paid mounts** to hide store mounts and mounts that require access to a paid zone. This preference is independent of the pet filter.
 
-Mount cards show a rotatable model and a **Map** action for verified locations. The target includes documented mounts available to the current faction and class, plus mounts the journal already shows as collected. The catalog labels journal entries with unconfirmed sources separately. Those entries count toward the target only if already collected.
+Mount cards show a rotatable model and a **Map** action for verified locations. The target includes mounts with a documented source and mounts already learned in the selected scope. The catalog labels journal entries with unconfirmed sources separately. Those entries count toward the target only if already collected.
 
 Mount IDs use the [Forever client Mount DB2](https://wago.tools/db2/Mount/csv?build=1.60.1.71309). Acquisition notes were checked against [Forever mount records](https://www.wowhead.com/forever/guide/collections/mounts-locations-appearances), [riding trainers and vendors](https://www.wowhead.com/forever/guide/unlocking-riding-skill-mounts), [Forever vendor observations](https://forever.wowfun.fyi/en/mounts/), and [Blizzard’s edition details](https://worldofwarcraft.blizzard.com/en-us/forever/).
 
