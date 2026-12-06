@@ -1780,6 +1780,9 @@ test("global quest list sorts confirmed gaps by level and filters quests that ca
     eq(ui.viewTabs[3].selected.shown,true);eq(ui.questPages.text,"1–12 z 16")
     local function id(index) return ui.questRows[index].quest.id end
     eq(id(1),304);eq(id(2),303);eq(id(3),301);eq(id(4),302);eq(id(5),309)
+    local readyColor, availableColor = ui.questRows[1].icon.vertexColor, ui.questRows[4].icon.vertexColor
+    assert(readyColor[2] > readyColor[1])
+    assert(availableColor[1] > availableColor[2])
     assert(ui.questRows[4].state.text:find("Durotar",1,true))
     ui.questNext.scripts.OnClick();eq(ui.questPages.text,"13–16 z 16");eq(id(4),305)
     assert(ui.questRows[4].name.text:find("[?]", 1, true))

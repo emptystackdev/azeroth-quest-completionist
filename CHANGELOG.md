@@ -1,5 +1,25 @@
 # Forever Completionist
 
+## 0.17.0-beta.1
+
+### English
+
+- Added **Mounts**. Open it from the main menu or with `/fc mounts` to track your Mount Journal and explore how to get 82 documented mounts in WoW: Forever.
+- Mount cards show riding and acquisition requirements where known. Drag to rotate the model, scroll to zoom, and use **Map** when the card has a verified location.
+- **Mounts** and **Pets** share a **My faction / Whole account** switch. The progress bar follows the selected scope. The account view shows both factions, counts shared collectibles once, and includes class mounts from other classes.
+- Collection rows distinguish the acquisition faction from account ownership. Tradable companion pets stay available across factions, including Sprite Darter Hatchling and Excitable Slime. The Prairie Chicken quest is listed under Alliance.
+- Each collection has its own paid and missing filters. Unconfirmed sources remain searchable in the full list and do not increase the target unless the collectible is already owned.
+- The quest list uses green question marks for quests ready to turn in. Available quests keep their gold exclamation marks.
+
+### Polski
+
+- Dodano zakładkę **Mounty**. Otwórz ją z menu lub komendą `/fc mounts`, żeby sprawdzić kolekcję z dziennika gry i sposoby zdobycia 82 opisanych wierzchowców w WoW: Forever.
+- Karty mountów pokazują znane wymagania zdobycia i jazdy. Przeciągnij model, by go obrócić, i użyj kółka, by zmienić przybliżenie. Przycisk **Mapa** pojawia się przy potwierdzonych współrzędnych.
+- **Mounty** i **Pety** mają wspólny przełącznik **Moja frakcja / Całe konto**. Pasek postępu uwzględnia wybrany widok. W widoku konta widać obie frakcje i mounty innych klas, a wspólne pozycje liczą się raz.
+- Lista pokazuje osobno frakcję zdobycia i status **Zebrany na koncie**. Kompaniony dostępne w handlu, m.in. Sprite Darter Hatchling i Excitable Slime, widać po obu stronach. Zadanie na Prairie Chicken jest przypisane do Przymierza.
+- Każda kolekcja ma własne filtry płatnych i brakujących pozycji. Niepotwierdzone źródła można wyszukać na pełnej liście, a do licznika wchodzą tylko już zebrane pozycje.
+- Na liście questów zielony znak zapytania oznacza zadanie do oddania, a złoty wykrzyknik oznacza zadanie do wzięcia.
+
 ## 0.16.0-beta.1
 
 ### English

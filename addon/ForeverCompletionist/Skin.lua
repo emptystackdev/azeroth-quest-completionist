@@ -24,7 +24,7 @@ local iconCells = {
     active = 8, done = 9, blocked = 10, dungeon = 11, held = 12, companions = 13, mounts = 14,
 }
 local iconColors = {
-    pin = palette.gold, ready = palette.gold, available = palette.gold,
+    pin = palette.gold, ready = {.50, .90, .60}, available = palette.gold,
     active = palette.ivory, done = {.45, .81, .45}, held = palette.ivory,
 }
 

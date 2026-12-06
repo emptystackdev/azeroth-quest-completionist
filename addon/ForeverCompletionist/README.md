@@ -1,6 +1,6 @@
 # Forever Completionist — postęp questów w WoW: Forever
 
-Wersja testowa 0.16.0-beta.1. **Strefa** pokazuje questy i postęp wybranej krainy. **Postęp** pokazuje statystyki całej postaci. **Zaległe** zbiera nieukończone zadania ze wszystkich stref, a **Książki** otwiera bibliotekę. Przycisk z nazwą bieżącej strefy w nagłówku prowadzi do jej zadań z każdej zakładki.
+Wersja testowa 0.17.0-beta.1. **Strefa** pokazuje questy i postęp wybranej krainy. **Postęp** pokazuje statystyki całej postaci. **Zaległe** zbiera nieukończone zadania ze wszystkich stref, a **Książki** otwiera bibliotekę. Przycisk z nazwą bieżącej strefy w nagłówku prowadzi do jej zadań z każdej zakładki.
 
 ## Install and open
 
