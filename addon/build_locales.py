@@ -7,7 +7,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
-TARGET = ROOT / "KronikaHordy" / "LocaleData.lua"
+TARGET = ROOT / "ForeverCompletionist" / "LocaleData.lua"
 FORMAT = re.compile(r"%%|%[-+ #0]*\d*(?:\.\d+)?[cdeEfgGiouXxqs]")
 CONTENT = {"quests", "zones", "stories"}
 

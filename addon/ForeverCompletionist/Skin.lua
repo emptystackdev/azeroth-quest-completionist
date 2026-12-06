@@ -1,9 +1,9 @@
-local _, KH = ...
+local addonName, KH = ...
 local Skin = {}
 KH.Skin = Skin
 
-local FONT = "Interface\\AddOns\\KronikaHordy\\Fonts\\NotoSerif-Regular.ttf"
-local ICON_ATLAS = "Interface\\AddOns\\KronikaHordy\\Media\\Icons.tga"
+local FONT = "Interface\\AddOns\\" .. addonName .. "\\Fonts\\NotoSerif-Regular.ttf"
+local ICON_ATLAS = "Interface\\AddOns\\" .. addonName .. "\\Media\\Icons.tga"
 
 local palette = {
     ground = {.067, .053, .042},

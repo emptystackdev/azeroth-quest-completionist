@@ -5,7 +5,7 @@ Wersja testowa 0.15.0-beta.1. **Strefa** pokazuje questy i postęp wybranej krai
 ## Install and open
 
 1. Install the **WoW: Forever** editions of **Questie** and **QuestieDB**.
-2. Extract the `KronikaHordy` folder into `World of Warcraft\_forever_\Interface\AddOns` and enable the addons at character selection.
+2. Extract the `ForeverCompletionist` folder into `World of Warcraft\_forever_\Interface\AddOns` and enable the addons at character selection.
 3. Use `/fc` to open the addon. Select **English** or **Polski** on first launch. Use the language button or `/fc language` to change it later. The same selection applies to every character.
 
 **To 100%** shows the quests still needed in the selected zone and explains requirement gates. Quest availability and locations come from Questie.
@@ -24,7 +24,13 @@ The **What to do** section of selected quest cards includes practical instructio
 
 **During the run** groups quest objectives by boss or location for all 28 dungeons. Select a wing in Scarlet Monastery, Maraudon, Blackrock Spire, Dire Maul or Stratholme. The view updates from the game quest log. Active objectives without a verified stop appear under **Other objectives in your log**. **Check before leaving** shows the outstanding quest count and opens ready quests grouped by turn-in location. The guide uses the same faction and class filters as the quest cards.
 
-The ZIP uses the existing addon folder name, so updating keeps each character’s saved settings. If Kronika opens with a Questie message, make sure Questie and QuestieDB are enabled, then use `/reload`.
+## Moving or resetting settings
+
+When upgrading from `KronikaHordy`, close WoW and move the old addon folder out of `Interface/AddOns`. Install `ForeverCompletionist` in its place. To keep your existing settings and manually tracked repeatable quest turn-ins, copy each `KronikaHordy.lua` under `_forever_/WTF/Account/` to `ForeverCompletionist.lua` in the same `SavedVariables` folder. This applies to both account and character folders. Keep the existing file if the new one is already present.
+
+Run `/fc reset` to reset the window position and size. For a full addon reset, close WoW and move `ForeverCompletionist.lua` out of the corresponding `SavedVariables` folders.
+
+Po aktualizacji z `KronikaHordy` zamknij WoW, przenieś stary folder poza `Interface/AddOns` i zainstaluj `ForeverCompletionist`. Aby zachować ustawienia i ręczne zaliczenia zadań powtarzalnych, skopiuj pliki `KronikaHordy.lua` z folderów `SavedVariables` konta i postaci pod nazwą `ForeverCompletionist.lua` w tych samych folderach. Jeśli nowy plik już istnieje, zachowaj go. Komenda `/fc reset` przywraca położenie i skalę okna. Pełny reset zrobisz, przenosząc nowe pliki ustawień poza `SavedVariables` przy zamkniętej grze.
 
 ## Lokalizacja · localization
 
@@ -32,7 +38,7 @@ Each UTF-8 JSON file in `addon/locales/` supplies one language. Copy `enUS.json`
 
 The optional `quests` section holds original descriptions and tips by quest ID. The `zones` section holds translated chapters by area ID, in the same order as in `ZoneLore.lua`. The `stories` section uses the first linked quest ID in each entry of `QuestStories.lua` and carries a title and ordered chapters. Existing quest links and sources are reused.
 
-Run `python addon/build_locales.py` from the repository root to regenerate the Lua catalog. To build an installable archive, run `python addon/build_locales.py --package KronikaHordy.zip`. The language picker reads the generated catalog and picks up new languages automatically.
+Run `python addon/build_locales.py` from the repository root to regenerate the Lua catalog. To build an installable archive, run `python addon/build_locales.py --package ForeverCompletionist.zip`. The language picker reads the generated catalog and picks up new languages automatically.
 
 ## Kompendium
 
@@ -122,8 +128,8 @@ Raport nie importuje się automatycznie do aplikacji ani Markdown. Addon nie zmi
 
 ## Instalacja
 
-1. Wypakuj folder `KronikaHordy` do `World of Warcraft\_forever_\Interface\AddOns`.
-2. Sprawdź, czy plik znajduje się bez dodatkowego poziomu folderów: `AddOns\KronikaHordy\KronikaHordy.toc`.
+1. Wypakuj folder `ForeverCompletionist` do `World of Warcraft\_forever_\Interface\AddOns`.
+2. Sprawdź, czy plik znajduje się bez dodatkowego poziomu folderów: `AddOns\ForeverCompletionist\ForeverCompletionist.toc`.
 3. Przy następnym pełnym uruchomieniu gry włącz **Forever Completionist**, **Questie** i **QuestieDB** na liście addonów.
 4. Zaloguj się i wpisz `/fc`, jeśli panel jest schowany. Po pierwszej instalacji uruchom klienta ponownie, żeby wykrył folder addonu.
 

@@ -1,7 +1,7 @@
 local _, KH = ...
 local L = KH.Locale.Text
 local Books = KH.Books
-local template = "AQCLibraryBookPinTemplate"
+local template = "ForeverCompletionistLibraryBookPinTemplate"
 local icon = "Interface\\Icons\\INV_Misc_Book_09"
 local provider
 local Pin = {}
@@ -53,7 +53,7 @@ function Pin:CheckMouseButtonPassthrough(...)
     end
 end
 
-function AQCInitializeLibraryBookPin(frame)
+function ForeverCompletionistInitializeLibraryBookPin(frame)
     Mixin(frame, MapCanvasPinMixin, Pin)
     frame:UseFrameLevelType("PIN_FRAME_LEVEL_AREA_POI")
     frame:SetIgnoreGlobalPinScale(true)
@@ -153,7 +153,7 @@ local function updateMinimap()
 end
 
 local function newMinimapPin()
-    local pin = CreateFrame("Button", nil, minimapLayer, "AQCLibraryBookMarkerTemplate")
+    local pin = CreateFrame("Button", nil, minimapLayer, "ForeverCompletionistLibraryBookMarkerTemplate")
     pin:SetSize(MINIMAP_ICON_SIZE, MINIMAP_ICON_SIZE)
     pin:SetScript("OnEnter", Pin.OnMouseEnter)
     pin:SetScript("OnLeave", Pin.OnMouseLeave)

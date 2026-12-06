@@ -102,6 +102,6 @@ def rasterize():
 
 
 if __name__ == "__main__":
-    target = Path(__file__).with_name("KronikaHordy") / "Media" / "Icons.tga"
+    target = Path(__file__).with_name("ForeverCompletionist") / "Media" / "Icons.tga"
     target.parent.mkdir(exist_ok=True)
     target.write_bytes(rasterize())

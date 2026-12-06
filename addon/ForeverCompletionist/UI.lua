@@ -1,4 +1,4 @@
-local _, KH = ...
+local addonName, KH = ...
 local L = KH.Locale.Text
 local UI = {}
 KH.UI = UI
@@ -32,7 +32,7 @@ local questFilters = {{"all", "quest.all"}, {"ready", "quest.ready_filter"}, {"a
 local overviewGroups = {{"world", "zone.list"}, {"dungeons", "dungeon.list"}, {"other", "overview.other_categories"}}
 local OVERVIEW_ROWS = 8
 local OVERVIEW_COUNT_WIDTH, OVERVIEW_ROW_PADDING = 100, 4
-local FONT_PATH = "Interface\\AddOns\\KronikaHordy\\Fonts\\NotoSerif-Regular.ttf"
+local FONT_PATH = "Interface\\AddOns\\" .. addonName .. "\\Fonts\\NotoSerif-Regular.ttf"
 local fontObjects, fontCount = {}, 0
 
 -- Forever's regional naming API returns first name and surname separately.
@@ -67,7 +67,7 @@ local function polishFontObject(source, color, size)
     end
     if not variants[key] then
         fontCount = fontCount + 1
-        local font = CreateFont("KronikaHordyFont" .. fontCount)
+        local font = CreateFont("ForeverCompletionistFont" .. fontCount)
         font:CopyFontObject(source)
         polishFont(font)
         if size then font:SetFont(FONT_PATH, size, "") end
@@ -161,7 +161,7 @@ end
 
 function UI.ShowTooltip(frame, title, lines)
     if not UI.tooltip then
-        UI.tooltip = CreateFrame("GameTooltip", "KronikaHordyTooltip", UIParent, "GameTooltipTemplate")
+        UI.tooltip = CreateFrame("GameTooltip", "ForeverCompletionistTooltip", UIParent, "GameTooltipTemplate")
     end
     local tooltip = UI.tooltip
     tooltip:SetOwner(frame, "ANCHOR_RIGHT")
@@ -170,7 +170,7 @@ function UI.ShowTooltip(frame, title, lines)
     for _, text in ipairs(lines) do tooltip:AddLine(text, .95, .95, .95, true) end
     for i = 1, tooltip:NumLines() do
         for _, side in ipairs({"Left", "Right"}) do
-            local line = _G["KronikaHordyTooltipText" .. side .. i]
+            local line = _G["ForeverCompletionistTooltipText" .. side .. i]
             if line then polishFont(line) end
         end
     end
@@ -542,7 +542,7 @@ function UI.Create()
     if UI.frame then return UI.frame end
     UI.loading, UI.zoneReady = true, false
     UI.loadingMessage = L("loading.questie")
-    local f = Skin.Frame("KronikaHordyFrame", UIParent, 70 + HEADER_EXTRA)
+    local f = Skin.Frame("ForeverCompletionistFrame", UIParent, 70 + HEADER_EXTRA)
     UI.frame = f
     f:SetSize(WIDTH, COMPACT_HEIGHT); f:SetFrameStrata("MEDIUM"); f:SetClampedToScreen(true)
     f:SetMovable(true); f:EnableMouse(true)
@@ -840,9 +840,9 @@ function UI.OpenZones()
     local list, err = KH.Adapter.ZoneList()
     if not list then UI.Error(err); return end
     if not UI.picker then
-        local f = Skin.Frame("KronikaHordyZonePicker", UIParent)
+        local f = Skin.Frame("ForeverCompletionistZonePicker", UIParent)
         UI.picker = f
-        table.insert(UISpecialFrames, "KronikaHordyZonePicker")
+        table.insert(UISpecialFrames, "ForeverCompletionistZonePicker")
         f:SetSize(380, 514); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG"); f:SetClampedToScreen(true)
         f.TitleText:SetText(L("zone.choose"))
         button(f, L("zone.follow_current"), INSET, -92, 380 - 2 * INSET, function()
@@ -879,9 +879,9 @@ end
 
 function UI.TextWindow(title, text, issueURL)
     if not UI.textWindow then
-        local f = Skin.Frame("KronikaHordyText", UIParent)
+        local f = Skin.Frame("ForeverCompletionistText", UIParent)
         UI.textWindow = f
-        table.insert(UISpecialFrames, "KronikaHordyText")
+        table.insert(UISpecialFrames, "ForeverCompletionistText")
         f:SetSize(620, 530); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG"); f:SetClampedToScreen(true)
         local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
         local box = CreateFrame("EditBox", nil, scroll)
@@ -934,7 +934,7 @@ local function reportContext()
     local build = GetBuildInfo and select(2, GetBuildInfo())
     local mode = KronikaAzerothPreferences and KronikaAzerothPreferences.ultraCompletionist and "Ultra" or "Standard"
     return {
-        string.format("%s %s | Questie %s | QuestieDB %s", KH.displayName, addonVersion("KronikaHordy"), addonVersion("Questie"), addonVersion("QuestieDB")),
+        string.format("%s %s | Questie %s | QuestieDB %s", KH.displayName, addonVersion(addonName), addonVersion("Questie"), addonVersion("QuestieDB")),
         string.format("WoW: Forever | Build: %s | Locale: %s | Mode: %s", build or "?", KH.Locale.Current(), mode),
         string.format("Faction: %s | Class: %s | Level: %s", faction or "?", class or "?", level or "?"),
     }
@@ -961,8 +961,8 @@ local function openQuestReport(q)
 end
 
 local function createQuestCard()
-    local f = Skin.Frame("KronikaHordyQuestCard", UIParent)
-    table.insert(UISpecialFrames, "KronikaHordyQuestCard")
+    local f = Skin.Frame("ForeverCompletionistQuestCard", UIParent)
+    table.insert(UISpecialFrames, "ForeverCompletionistQuestCard")
     f:SetSize(CARD_WIDTH, CARD_HEIGHT)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
@@ -1277,9 +1277,9 @@ function UI.OpenCompletionMode()
     UI.HideTooltip()
     local f = UI.completionMode
     if not f then
-        f = Skin.Frame("KronikaHordyCompletionMode", UIParent, 56)
+        f = Skin.Frame("ForeverCompletionistCompletionMode", UIParent, 56)
         UI.completionMode = f
-        table.insert(UISpecialFrames, "KronikaHordyCompletionMode")
+        table.insert(UISpecialFrames, "ForeverCompletionistCompletionMode")
         f:SetSize(414, 214)
         f:SetPoint("CENTER")
         f:SetFrameStrata("FULLSCREEN_DIALOG")

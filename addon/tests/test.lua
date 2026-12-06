@@ -7,9 +7,9 @@ local function test(name, fn)
 end
 local function eq(a, b) assert(a == b, tostring(a) .. " ~= " .. tostring(b)) end
 local KH = {}
-assert(loadfile(ADDON_PATH .. "Core.lua"))("KronikaHordy", KH)
-assert(loadfile(ADDON_PATH .. "LocaleData.lua"))("KronikaHordy", KH)
-assert(loadfile(ADDON_PATH .. "Locale.lua"))("KronikaHordy", KH)
+assert(loadfile(ADDON_PATH .. "Core.lua"))("ForeverCompletionist", KH)
+assert(loadfile(ADDON_PATH .. "LocaleData.lua"))("ForeverCompletionist", KH)
+assert(loadfile(ADDON_PATH .. "Locale.lua"))("ForeverCompletionist", KH)
 KronikaAzerothPreferences = {locale = "plPL", ultraCompletionist = false}
 local function quest(id, completed, reason, extra)
     local q = {id=id, name="Quest "..id, completed=completed, reason=reason, level=20}
@@ -277,7 +277,7 @@ end
 local modules={QuestieDB=qdb,ZoneDB=zoneDB,QuestiePlayer={HasRequiredRace=function(mask)return mask~=1 end,HasRequiredClass=function()return true end},QuestieJourneyUtils={}}
 QuestieLoader={ImportModule=function(_,name)return modules[name] end}
 Questie={IsForever=true,started=true,API={isReady=true,RegisterOnReady=function(fn)fn()end,RegisterForQuestUpdates=function(fn)Questie.callback=fn end}}
-assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("ForeverCompletionist",KH)
 test("adapter uses live flags and class/race filtering without changing database",function()
     local s=KH.Adapter.Scan(17);eq(s.total,3);eq(s.done,1);eq(s.active,1);eq(s.blocked,1);eq(s.optional,1)
     assert(zoneMap[17][5]);eq(data[1].completed,nil)
@@ -311,7 +311,7 @@ test("Valor weapon quests count only for Alliance despite the obsolete QuestieDB
 
     local isolated = {Core = KH.Core, Locale = KH.Locale}
     local function loadAdapter()
-        assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", isolated)
+        assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("ForeverCompletionist", isolated)
         return isolated.Adapter
     end
     local function scanOverall(adapter)
@@ -357,7 +357,7 @@ end)
 
 test("Drowned City appears even when Questie's zone index omits its quests",function()
     local dungeonKH = {Core = KH.Core, Locale = KH.Locale}
-    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", dungeonKH)
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("ForeverCompletionist", dungeonKH)
     local quests = {
         [95775] = "The Drowned City", [95776] = "The Only Good Brinescale...",
         [95789] = "Shady Saltseers", [95791] = "The Saltseer Captain", [96774] = "Ancient Gurubashi Idol",
@@ -399,7 +399,7 @@ end)
 
 test("Shaper's Terrace objectives move to the dungeon without moving other Un'Goro quests", function()
     local dungeonKH = {Core = KH.Core, Locale = KH.Locale}
-    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", dungeonKH)
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("ForeverCompletionist", dungeonKH)
     local area, exterior, ungoro = 16667, 16985, 490
     local questIDs = {95790, 95924, 95925, 95926, 95928, 97049}
     local source = {[exterior] = {}, [ungoro] = {[1] = true, [95924] = true}}
@@ -428,7 +428,7 @@ end)
 
 test("Krol'dok placeholder escorts are omitted unless the game records real progress", function()
     local dungeonKH = {Core = KH.Core, Locale = KH.Locale}
-    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", dungeonKH)
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("ForeverCompletionist", dungeonKH)
     local area, placeholder, playable = 16842, 95056, 94972
     zoneMap[area] = {[placeholder] = true, [playable] = true}
     data[placeholder] = {name = "Krol'dok No More!", zoneOrSort = area}
@@ -453,7 +453,7 @@ test("Riverglades includes both Gelinda quests even when Questie omits one from 
     completedIDs = {clearEmOut, proofOfProfit, otherFaction}
 
     local isolated = {Core = KH.Core, Locale = KH.Locale}
-    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", isolated)
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("ForeverCompletionist", isolated)
     local adapter = isolated.Adapter
     local zone = adapter.Scan(area)
     eq(zone.total, 2)
@@ -480,7 +480,7 @@ test("Partially Digested Collar counts in Shen'dralas when Questie omits its cat
     data[id] = {name = "Partially Digested Collar", zoneOrSort = 0}
 
     local isolated = {Core = KH.Core, Locale = KH.Locale, QuestLore = {[id] = {description = "Collar lore"}}}
-    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", isolated)
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("ForeverCompletionist", isolated)
     local adapter = isolated.Adapter
     activeIDs[id], readyIDs[id] = true, true
     local zone = adapter.Scan(area)
@@ -519,7 +519,7 @@ test("Outcast Necromancers uses the Horde character's game progress despite Ques
     end
 
     local isolated = {Core = KH.Core, Locale = KH.Locale}
-    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", isolated)
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("ForeverCompletionist", isolated)
     local adapter = isolated.Adapter
     local function status(filter)
         local rows = KH.Core.Filter(adapter.Scan(area), filter, tostring(id))
@@ -534,7 +534,7 @@ test("Outcast Necromancers uses the Horde character's game progress despite Ques
     activeIDs[id], readyIDs[id] = nil, nil
     completedIDs = {id}
 
-    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("KronikaHordy", isolated)
+    assert(loadfile(ADDON_PATH.."QuestieAdapter.lua"))("ForeverCompletionist", isolated)
     adapter = isolated.Adapter
     eq(status("done"), "done")
     local overall
@@ -634,28 +634,28 @@ test("overall scan reports database errors rather than publishing a partial perc
     drain();eq(result,nil);assert(message:find("database failure",1,true))
     KH.Adapter.ReadQuest=read
 end)
-assert(loadfile(ADDON_PATH.."Skin.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."QuestLore.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."QuestNotes.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."ZoneLore.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."QuestStories.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."Compendium.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."BookData.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."Books.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."BookMap.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."CompanionData.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."Companions.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."DungeonRunStages.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."DungeonGuide.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."QuestProgress.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."UI.lua"))("KronikaHordy",KH)
-assert(loadfile(ADDON_PATH.."Main.lua"))("KronikaHordy",KH)
+assert(loadfile(ADDON_PATH.."Skin.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."QuestLore.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."QuestNotes.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."ZoneLore.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."QuestStories.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."Compendium.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."BookData.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."Books.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."BookMap.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."CompanionData.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."Companions.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."DungeonRunStages.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."DungeonGuide.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."QuestProgress.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."UI.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."Main.lua"))("ForeverCompletionist",KH)
 test("slash commands register when obsolete quest event is rejected",function()
-    eq(SLASH_KRONIKAHORDY1,"/fc");eq(SLASH_KRONIKAHORDY2,"/kh");eq(SLASH_KRONIKAHORDY3,"/kronika")
-    eq(SLASH_KRONIKAHORDY4,"/aqc")
-    eq(type(SlashCmdList.KRONIKAHORDY),"function")
+    eq(SLASH_FOREVERCOMPLETIONIST1,"/fc");eq(SLASH_FOREVERCOMPLETIONIST2,"/kh");eq(SLASH_FOREVERCOMPLETIONIST3,"/kronika")
+    eq(SLASH_FOREVERCOMPLETIONIST4,"/aqc")
+    eq(type(SlashCmdList.FOREVERCOMPLETIONIST),"function")
 end)
-local addonSlash = SlashCmdList.KRONIKAHORDY
+local addonSlash = SlashCmdList.FOREVERCOMPLETIONIST
 local events
 for _,w in ipairs(widgets)do if w.events and w.events.PLAYER_LOGIN then events=w end end
 local function event(name,...) events.scripts.OnEvent(events,name,...) end
@@ -732,7 +732,7 @@ test("overall scan interrupted by combat is resumed by the controller after comb
 end)
 
 test("Polish font covers labels and every button state without changing game fonts",function()
-    local expected="Interface\\AddOns\\KronikaHordy\\Fonts\\NotoSerif-Regular.ttf"
+    local expected="Interface\\AddOns\\ForeverCompletionist\\Fonts\\NotoSerif-Regular.ttf"
     eq(KH.UI.frame.TitleText:GetFont(),expected);eq(KH.UI.progress:GetFont(),expected)
     eq(KH.UI.overallProgress:GetFont(),expected)
     eq(KH.UI.rows[1].name:GetFont(),expected);eq(KH.UI.search:GetFont(),expected)
@@ -745,7 +745,7 @@ end)
 test("Polish tooltip is private and does not alter the global game tooltip",function()
     KH.UI.bar.scripts.OnEnter(KH.UI.bar)
     assert(KH.UI.tooltip~=GameTooltip);assert(KH.UI.tooltip:NumLines()>1)
-    assert(KronikaHordyTooltipTextLeft2:GetFont():find("NotoSerif",1,true))
+    assert(ForeverCompletionistTooltipTextLeft2:GetFont():find("NotoSerif",1,true))
     eq(GameTooltip:NumLines(),0)
     KH.UI.bar.scripts.OnLeave();eq(KH.UI.tooltip.shown,false)
 end)
@@ -758,7 +758,7 @@ end)
 test("zone picker changes selection and can return to current zone",function()
     KH.UI.OpenZones();assert(KH.UI.picker.shown)
     KH.UI.picker.rows[1].scripts.OnClick(KH.UI.picker.rows[1]);eq(KH.settings.zoneID,14)
-    SlashCmdList.KRONIKAHORDY("auto");eq(KH.settings.zoneID,nil);eq(KH.UI.summary.zoneID,17)
+    SlashCmdList.FOREVERCOMPLETIONIST("auto");eq(KH.settings.zoneID,nil);eq(KH.UI.summary.zoneID,17)
 end)
 test("details and report render using valid EditBox methods",function()
     KH.UI.QuestDetails(KH.UI.summary.rows[1])
@@ -788,7 +788,7 @@ test("a completed quest card opens a GitHub report without the name, realm, or r
     local addOns = C_AddOns
     C_AddOns = {GetAddOnMetadata = function(name, key)
         eq(key, "Version")
-        return ({KronikaHordy = "0.13.0-beta.7", Questie = "test-questie", QuestieDB = "test-db"})[name]
+        return ({ForeverCompletionist = "0.13.0-beta.7", Questie = "test-questie", QuestieDB = "test-db"})[name]
     end}
     KH.UI.QuestDetails(q)
     assert(KH.UI.questCard.report:IsShown())
@@ -831,7 +831,7 @@ test("addon reports open from the header and slash command while waiting for que
         assert(not report:find(private, 1, true))
     end
     dialog:Hide()
-    SlashCmdList.KRONIKAHORDY("bug")
+    SlashCmdList.FOREVERCOMPLETIONIST("bug")
     assert(dialog:IsShown())
     eq(dialog.box:GetText(), report)
     dialog:Hide()
@@ -856,9 +856,9 @@ test("name fallback handles absent surnames, already joined names and realm-styl
 end)
 test("hide, show, scale and reset preserve per-character settings",function()
     KH.UI.frame.CloseButton.scripts.OnClick();eq(KH.settings.visible,false)
-    SlashCmdList.KRONIKAHORDY("");eq(KH.settings.visible,true)
-    SlashCmdList.KRONIKAHORDY("skala 0,85");eq(KH.settings.scale,.85)
-    SlashCmdList.KRONIKAHORDY("reset");eq(KH.settings.scale,1);eq(KH.settings.position,nil)
+    SlashCmdList.FOREVERCOMPLETIONIST("");eq(KH.settings.visible,true)
+    SlashCmdList.FOREVERCOMPLETIONIST("skala 0,85");eq(KH.settings.scale,.85)
+    SlashCmdList.FOREVERCOMPLETIONIST("reset");eq(KH.settings.scale,1);eq(KH.settings.position,nil)
 end)
 test("combat defers database refresh until leaving combat",function()
     local old=KH.UI.summary;inCombat=true;event("QUEST_LOG_UPDATE");flush();eq(KH.UI.summary,old)
@@ -896,9 +896,9 @@ local function freshSession(settings)
     KronikaHordySettings=settings
     local instance={}
     local first=#widgets+1
-    local toc = READ_TEST_SOURCE(ADDON_PATH .. "KronikaHordy.toc")
+    local toc = READ_TEST_SOURCE(ADDON_PATH .. "ForeverCompletionist.toc")
     for file in toc:gmatch("[^\r\n]+") do
-        if file:match("^[%w_]+%.lua$") then assert(loadfile(ADDON_PATH..file))("KronikaHordy",instance) end
+        if file:match("^[%w_]+%.lua$") then assert(loadfile(ADDON_PATH..file))("ForeverCompletionist",instance) end
     end
     local frame
     for i=first,#widgets do
@@ -993,7 +993,7 @@ test("cold login blocks zone selection until Questie loads and restores saved vi
     eq(ui.frame.height,786);eq(ui.details.shown,false)
     eq(ui.expand.enabled,false);eq(ui.report.enabled,false)
     eq(instance.settings.expanded,true);eq(instance.settings.zoneID,14)
-    ui.zone.scripts.OnClick();SlashCmdList.KRONIKAHORDY("strefa")
+    ui.zone.scripts.OnClick();SlashCmdList.FOREVERCOMPLETIONIST("strefa")
     eq(ui.picker,nil);eq(instance.settings.zoneID,14)
     send("QUEST_LOG_UPDATE");drain();eq(ui.zone.enabled,false)
     Questie.started=true;Questie.API.isReady=true;readyCallback()
@@ -1011,7 +1011,7 @@ test("cold login in combat waits and unlocks automatically after combat",functio
     inCombat=true;send("PLAYER_LOGIN")
     eq(instance.UI.zone.enabled,false);eq(instance.UI.zone.text,"Ładowanie danych…")
     assert(instance.UI.extras.text:find("po walce",1,true))
-    SlashCmdList.KRONIKAHORDY("strefa");eq(instance.UI.picker,nil)
+    SlashCmdList.FOREVERCOMPLETIONIST("strefa");eq(instance.UI.picker,nil)
     inCombat=false;send("PLAYER_REGEN_ENABLED");drain()
     eq(instance.UI.loading,false);eq(instance.UI.zone.enabled,true);assert(instance.UI.summary)
 end)
@@ -1025,7 +1025,7 @@ test("failed first read shows an error, keeps zones locked and can be retried",f
         eq(instance.UI.loading,false);eq(instance.UI.zone.enabled,false)
         eq(instance.UI.zone.text,"Dane niedostępne")
         assert(instance.UI.extras.text:find("Błąd",1,true))
-        SlashCmdList.KRONIKAHORDY("strefa");eq(instance.UI.picker,nil)
+        SlashCmdList.FOREVERCOMPLETIONIST("strefa");eq(instance.UI.picker,nil)
         instance.Adapter[method]=read
         instance.UI.refresh.scripts.OnClick();drain()
         eq(instance.UI.zone.enabled,true);assert(instance.UI.summary)
@@ -1051,7 +1051,7 @@ test("unknown area does not unlock selection when the zone database failed to lo
     send("PLAYER_LOGIN");drain()
     eq(instance.UI.loading,false);eq(instance.UI.zone.enabled,false)
     eq(instance.UI.extras.text,"Błąd bazy stref")
-    SlashCmdList.KRONIKAHORDY("strefa");eq(instance.UI.picker,nil)
+    SlashCmdList.FOREVERCOMPLETIONIST("strefa");eq(instance.UI.picker,nil)
     instance.Adapter.CurrentZone=current;instance.Adapter.Index=index
     instance.Refresh(true);drain();eq(instance.UI.zone.enabled,true)
 end)
@@ -1979,7 +1979,7 @@ test("library catalog covers 40 unique books and distinguishes character progres
     eq(books.Recipient(items[228134], "Alliance").title, "Jennea Cannon")
 
     local isolated = {LibraryData = KH.LibraryData}
-    assert(loadfile(ADDON_PATH .. "Books.lua"))("KronikaHordy", isolated)
+    assert(loadfile(ADDON_PATH .. "Books.lua"))("ForeverCompletionist", isolated)
     isolated.Books.NoteTurnIn(79950)
     eq(isolated.Books.Status(items[215817]), "delivered")
     C_QuestLog.IsQuestFlaggedCompleted = nil
@@ -2083,7 +2083,7 @@ end)
 test("world map pins follow missing books, ignore disputed coordinates and respect the toggle", function()
     local books = KH.Books
     local oldMapRect = C_Map.GetMapRectOnMap
-    local oldInitializer = AQCInitializeLibraryBookPin
+    local oldInitializer = ForeverCompletionistInitializeLibraryBookPin
     local oldCreateMixin, oldMixin, oldTooltip = CreateFromMixins, Mixin, GameTooltip
     local added, mapID, captured = {}, 1436
     CreateFromMixins = function(source)
@@ -2103,11 +2103,11 @@ test("world map pins follow missing books, ignore disputed coordinates and respe
         GetMapID = function() return mapID end,
         IsShown = function() return true end,
         RemoveAllPinsByTemplate = function(_, template)
-            eq(template, "AQCLibraryBookPinTemplate")
+            eq(template, "ForeverCompletionistLibraryBookPinTemplate")
             added = {}
         end,
         AcquirePin = function(_, template, book, spot, x, y)
-            eq(template, "AQCLibraryBookPinTemplate")
+            eq(template, "ForeverCompletionistLibraryBookPinTemplate")
             added[#added + 1] = {book = book, spot = spot, x = x, y = y}
         end,
     }
@@ -2123,7 +2123,7 @@ test("world map pins follow missing books, ignore disputed coordinates and respe
         PinPosition = books.PinPosition, Name = books.Name, ZoneName = books.ZoneName,
     }, Locale = KH.Locale, settings = {bookMapMode = "missing"},
         UI = setmetatable({OpenBook = function(book) clicked = book.item end}, {__index = KH.UI})}
-    assert(loadfile(ADDON_PATH .. "BookMap.lua"))("KronikaHordy", isolated)
+    assert(loadfile(ADDON_PATH .. "BookMap.lua"))("ForeverCompletionist", isolated)
     isolated.Books.RefreshMap()
     eq(#added, 1); eq(added[1].book.item, 208860)
     eq(added[1].x, 52.7 / 100)
@@ -2135,14 +2135,14 @@ test("world map pins follow missing books, ignore disputed coordinates and respe
         Icon = {SetTexture = function() end, SetDesaturated = function() end},
         SetPosition = function(_, x, y) eq(x, added[1].x); eq(y, added[1].y) end,
     }
-    AQCInitializeLibraryBookPin(pin)
+    ForeverCompletionistInitializeLibraryBookPin(pin)
     local marker = added[1]
     pin:OnAcquired(marker.book, marker.spot, marker.x, marker.y, "missing")
     eq(table.concat(pin.scalingLimits, ","), "1,1,1")
     eq(pin.ignore, true); eq(pin.scaled, true)
     pin:OnMouseEnter()
     eq(KH.UI.tooltip:IsOwned(pin), true)
-    local hint = KronikaHordyTooltipTextLeft4
+    local hint = ForeverCompletionistTooltipTextLeft4
     eq(hint.text, KH.Locale.Text("books.open_card"))
     assert(hint:GetFont():find("NotoSerif", 1, true))
     pin:OnClick("LeftButton")
@@ -2171,14 +2171,14 @@ test("world map pins follow missing books, ignore disputed coordinates and respe
 
     WorldMapFrame, MapCanvasPinMixin, MapCanvasDataProviderMixin = nil, nil, nil
     C_Map.GetMapRectOnMap = oldMapRect
-    CreateFromMixins, AQCInitializeLibraryBookPin = oldCreateMixin, oldInitializer
+    CreateFromMixins, ForeverCompletionistInitializeLibraryBookPin = oldCreateMixin, oldInitializer
     Mixin, GameTooltip = oldMixin, oldTooltip
 end)
 
 test("library minimap markers follow movement, rotation, zoom and book progress", function()
     local savedMap, savedMinimapAPI, savedMinimap = C_Map, C_Minimap, Minimap
     local savedCVar, savedFacing, savedVector = GetCVar, GetPlayerFacing, CreateVector2D
-    local savedCreate, savedInit, savedTooltip = CreateFrame, AQCInitializeLibraryBookPin, GameTooltip
+    local savedCreate, savedInit, savedTooltip = CreateFrame, ForeverCompletionistInitializeLibraryBookPin, GameTooltip
 
     local pins, layer = {}, nil
     Minimap = widget("Minimap")
@@ -2189,7 +2189,7 @@ test("library minimap markers follow movement, rotation, zoom and book progress"
         if parent == Minimap then
             layer = f
             f.SetFrameLevel = function(_, level) eq(level, 10) end
-        elseif template == "AQCLibraryBookMarkerTemplate" then
+        elseif template == "ForeverCompletionistLibraryBookMarkerTemplate" then
             f.Icon = f:CreateTexture(nil, "ARTWORK")
             f.Icon.SetDesaturated = function(texture, value) texture.desaturated = value end
             pins[#pins + 1] = f
@@ -2226,7 +2226,7 @@ test("library minimap markers follow movement, rotation, zoom and book progress"
         Locale = KH.Locale, settings = {bookMapMode = "missing"},
         UI = {OpenBook = function(book) clicked = book.item end},
     }
-    assert(loadfile(ADDON_PATH .. "BookMap.lua"))("KronikaHordy", isolated)
+    assert(loadfile(ADDON_PATH .. "BookMap.lua"))("ForeverCompletionist", isolated)
     isolated.Books.RefreshMap()
     eq(#pins, 2)
     eq(pins[1].book.item, 1)
@@ -2273,7 +2273,7 @@ test("library minimap markers follow movement, rotation, zoom and book progress"
     eq(layer.shown, false)
     C_Map, C_Minimap, Minimap = savedMap, savedMinimapAPI, savedMinimap
     GetCVar, GetPlayerFacing, CreateVector2D = savedCVar, savedFacing, savedVector
-    CreateFrame, AQCInitializeLibraryBookPin, GameTooltip = savedCreate, savedInit, savedTooltip
+    CreateFrame, ForeverCompletionistInitializeLibraryBookPin, GameTooltip = savedCreate, savedInit, savedTooltip
 end)
 
 test("Lost for Words keeps trail and objective pins separate in both languages",function()
@@ -2735,7 +2735,7 @@ test("first run offers languages without Questie and saves a shared selection", 
 end)
 
 test("upgrading shows all book markers and preserves the selected mode on next login", function()
-    local savedSettings, savedInitializer = KronikaHordySettings, AQCInitializeLibraryBookPin
+    local savedSettings, savedInitializer = KronikaHordySettings, ForeverCompletionistInitializeLibraryBookPin
     local config = {view = "books"}
     local instance, login = freshSession(config)
     login("PLAYER_LOGIN")
@@ -2755,7 +2755,7 @@ test("upgrading shows all book markers and preserves the selected mode on next l
     eq(config.bookMapMode, "missing")
     eq(instance.UI.bookMapTabs[2].selected:IsShown(), true)
     drain()
-    KronikaHordySettings, AQCInitializeLibraryBookPin = savedSettings, savedInitializer
+    KronikaHordySettings, ForeverCompletionistInitializeLibraryBookPin = savedSettings, savedInitializer
 end)
 
 test("Ultra is unchecked on first open, and saving the default skips later prompts", function()
@@ -2796,7 +2796,7 @@ test("Ultra counts reviewed turn-ins once and preserves real and manual history 
     send("PLAYER_LOGIN")
     local ui = instance.UI
     eq(ui.completionMode, nil)
-    SlashCmdList.KRONIKAHORDY("")
+    SlashCmdList.FOREVERCOMPLETIONIST("")
     eq(ui.completionMode.option:GetChecked(), false)
     eq(ui.summary.total, 0)
     send("QUEST_TURNED_IN", 5421)

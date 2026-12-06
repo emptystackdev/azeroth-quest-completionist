@@ -143,11 +143,11 @@ end
 
 -- Register commands before event subscriptions so diagnostics remain reachable
 -- even if a future client removes another event.
-SLASH_KRONIKAHORDY1 = "/fc"
-SLASH_KRONIKAHORDY2 = "/kh"
-SLASH_KRONIKAHORDY3 = "/kronika"
-SLASH_KRONIKAHORDY4 = "/aqc"
-SlashCmdList.KRONIKAHORDY = function(msg)
+SLASH_FOREVERCOMPLETIONIST1 = "/fc"
+SLASH_FOREVERCOMPLETIONIST2 = "/kh"
+SLASH_FOREVERCOMPLETIONIST3 = "/kronika"
+SLASH_FOREVERCOMPLETIONIST4 = "/aqc"
+SlashCmdList.FOREVERCOMPLETIONIST = function(msg)
     if not started then init() end
     msg = string.lower(msg or "")
     local command, value = string.match(msg, "^(%S*)%s*(.*)$")
