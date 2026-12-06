@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT / ".testdeps"))
 from lupa.lua51 import LuaRuntime
 
 # Inspect actual TrueType character maps, not only mocked SetFont calls.
-font = (ROOT / 'KronikaHordy/Fonts/NotoSerif-Regular.ttf').read_bytes()
+font = (ROOT / 'ForeverCompletionist/Fonts/NotoSerif-Regular.ttf').read_bytes()
 def u16(offset): return struct.unpack_from('>H', font, offset)[0]
 def u32(offset): return struct.unpack_from('>I', font, offset)[0]
 assert font[:4] == b'\x00\x01\x00\x00', 'Expected a static TrueType font'
@@ -34,7 +34,7 @@ def glyph(codepoint, offset):
             return (value+u16(delta+2*i)) & 0xffff if value else 0
     return 0
 required = set('ąćęłńóśźżĄĆĘŁŃÓŚŹŻ')
-for source in (ROOT / 'KronikaHordy').glob('*.lua'):
+for source in (ROOT / 'ForeverCompletionist').glob('*.lua'):
     content = source.read_text(encoding='utf-8')
     assert '\ufffd' not in content, f'Invalid replacement character in {source.name}'
     required.update(c for c in content if ord(c) > 127)
@@ -43,7 +43,7 @@ assert not missing, f'Missing font glyphs: {missing}'
 print(f'OK font contains all {len(required)} required non-ASCII characters; source files are UTF-8')
 
 lua = LuaRuntime(unpack_returned_tuples=True)
-lua.globals().ADDON_PATH = (ROOT / "KronikaHordy").as_posix() + "/"
+lua.globals().ADDON_PATH = (ROOT / "ForeverCompletionist").as_posix() + "/"
 lua.globals().READ_TEST_SOURCE = lambda filename: Path(filename).read_text(encoding="utf-8")
 # Lua 5.1's C fopen on Windows does not accept this workspace's Unicode dash.
 lua.execute('loadfile = function(filename) return loadstring(READ_TEST_SOURCE(filename), "@" .. filename) end')

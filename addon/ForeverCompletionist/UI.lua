@@ -1,4 +1,4 @@
-local _, KH = ...
+local addonName, KH = ...
 local L = KH.Locale.Text
 local UI = {}
 KH.UI = UI
@@ -19,11 +19,11 @@ local CARD_WIDTH, CARD_HEIGHT = 584, 584
 local CARD_INSET, CARD_BOTTOM, CARD_PAGE_MARGIN = 24, 65, 15
 local CARD_PAGE_WIDTH = CARD_WIDTH - 2 * CARD_INSET - 22
 local CARD_TEXT_WIDTH = CARD_PAGE_WIDTH - 2 * CARD_PAGE_MARGIN
-local CARD_TITLE_SIZE, CARD_META_SIZE = 28, 14
+local CARD_TITLE_SIZE, CARD_META_SIZE, PET_PREVIEW_HEIGHT = 28, 14, 225
 local QUEST_ISSUE_URL = "https://github.com/emptystackdev/forever-completionist/issues/new?template=quest-report.yml"
 local ADDON_ISSUE_URL = "https://github.com/emptystackdev/forever-completionist/issues/new?template=addon-report.yml"
 local filters = {{"remaining", "quest.remaining"}, {"ready", "quest.ready_filter"}, {"done", "quest.done_filter"}, {"extra", "quest.outside_progress"}, {"all", "quest.all"}}
-local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}, {"books", "books.title"}}
+local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}, {"books", "books.title"}, {"companions", "pets.tab"}}
 local viewLabel = {}
 for _, view in ipairs(views) do viewLabel[view[1]] = view[2] end
 local bookFilters = {{"all", "quest.all"}, {"missing", "books.only_missing"}, {"zone", "books.current_zone"}}
@@ -32,7 +32,7 @@ local questFilters = {{"all", "quest.all"}, {"ready", "quest.ready_filter"}, {"a
 local overviewGroups = {{"world", "zone.list"}, {"dungeons", "dungeon.list"}, {"other", "overview.other_categories"}}
 local OVERVIEW_ROWS = 8
 local OVERVIEW_COUNT_WIDTH, OVERVIEW_ROW_PADDING = 100, 4
-local FONT_PATH = "Interface\\AddOns\\KronikaHordy\\Fonts\\NotoSerif-Regular.ttf"
+local FONT_PATH = "Interface\\AddOns\\" .. addonName .. "\\Fonts\\NotoSerif-Regular.ttf"
 local fontObjects, fontCount = {}, 0
 
 -- Forever's regional naming API returns first name and surname separately.
@@ -67,7 +67,7 @@ local function polishFontObject(source, color, size)
     end
     if not variants[key] then
         fontCount = fontCount + 1
-        local font = CreateFont("KronikaHordyFont" .. fontCount)
+        local font = CreateFont("ForeverCompletionistFont" .. fontCount)
         font:CopyFontObject(source)
         polishFont(font)
         if size then font:SetFont(FONT_PATH, size, "") end
@@ -159,9 +159,9 @@ local function buttonIcon(control, key)
     control.caption:SetJustifyH("LEFT")
 end
 
-local function tip(frame, title, lines)
+function UI.ShowTooltip(frame, title, lines)
     if not UI.tooltip then
-        UI.tooltip = CreateFrame("GameTooltip", "KronikaHordyTooltip", UIParent, "GameTooltipTemplate")
+        UI.tooltip = CreateFrame("GameTooltip", "ForeverCompletionistTooltip", UIParent, "GameTooltipTemplate")
     end
     local tooltip = UI.tooltip
     tooltip:SetOwner(frame, "ANCHOR_RIGHT")
@@ -170,7 +170,7 @@ local function tip(frame, title, lines)
     for _, text in ipairs(lines) do tooltip:AddLine(text, .95, .95, .95, true) end
     for i = 1, tooltip:NumLines() do
         for _, side in ipairs({"Left", "Right"}) do
-            local line = _G["KronikaHordyTooltipText" .. side .. i]
+            local line = _G["ForeverCompletionistTooltipText" .. side .. i]
             if line then polishFont(line) end
         end
     end
@@ -192,7 +192,7 @@ local function edit(parent, x, y, width, hint, callback)
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     e:SetScript("OnTextChanged", function(self, user) if user then callback(self:GetText()) end end)
-    e:SetScript("OnEnter", function(self) tip(self, hint, {L("search.by_name_or_id")}) end)
+    e:SetScript("OnEnter", function(self) UI.ShowTooltip(self, hint, {L("search.by_name_or_id")}) end)
     e:SetScript("OnLeave", UI.HideTooltip)
     return e
 end
@@ -201,14 +201,50 @@ local function selectionMarker(b)
     b.selected = Skin.Selected(b)
 end
 
+local function fitTabRow(tabs, x, y, width, padding)
+    local minimum, total = {}, 0
+    for i, tab in ipairs(tabs) do
+        minimum[i] = math.ceil(tab.caption:GetUnboundedStringWidth()) + padding
+        total = total + minimum[i]
+    end
+    local ratio = math.min(1, width / total)
+    local extra = (width - total * ratio) / #tabs
+    local edge, used = 0, 0
+    for i, tab in ipairs(tabs) do
+        used = used + minimum[i]
+        local nextEdge = math.floor(used * ratio + i * extra + .5)
+        tab:ClearAllPoints()
+        tab:SetPoint("TOPLEFT", x + edge, y)
+        tab:SetWidth(nextEdge - edge)
+        edge = nextEdge
+    end
+end
+
+local function preferenceCheck(parent, text, x, y, width, changed)
+    local checkbox = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    checkbox:SetSize(22, 22)
+    checkbox:SetPoint("TOPLEFT", x, y)
+    local caption = button(parent, text, x + 23, y, width, function()
+        local checked = not checkbox:GetChecked()
+        checkbox:SetChecked(checked)
+        changed(checked)
+    end, "action", 11)
+    caption:SetHeight(22)
+    caption.caption:SetJustifyH("LEFT")
+    checkbox:SetScript("OnClick", function(self) changed(self:GetChecked() == true) end)
+    return checkbox
+end
+
 local function knownPercent(s)
     return s and (s.unknown or 0) == 0 and s.percent or nil
 end
 
 function UI.OverviewList()
     local list, query = {}, string.lower(UI.overviewQuery or "")
+    local hideCompleted = KronikaAzerothPreferences.hideCompletedOverview == true
     for _, s in ipairs(UI.overallSummary and UI.overallSummary.zones or {}) do
         if s.category == (UI.overviewGroup or "world")
+            and (not hideCompleted or knownPercent(s) ~= 100)
             and (query == "" or string.find(string.lower(s.zoneName), query, 1, true)
                 or string.find(tostring(s.zoneID), query, 1, true)) then
             table.insert(list, s)
@@ -232,8 +268,9 @@ function UI.ShowView(view)
     if UI.overviewSearch then UI.overviewSearch:ClearFocus() end
     if UI.questSearch then UI.questSearch:ClearFocus() end
     if UI.bookSearch then UI.bookSearch:ClearFocus() end
+    if UI.petSearch then UI.petSearch:ClearFocus() end
     if UI.questCard and UI.questCard:IsShown() and not UI.questCard.afterDismiss then UI.questCard:Hide() end
-    UI.Layout(); UI.Render(); UI.RenderOverall(); UI.RenderBookList()
+    UI.Layout(); UI.Render(); UI.RenderOverall(); UI.RenderBookList(); UI.RenderCompanionList()
 end
 
 function UI.OpenCurrentZone()
@@ -262,15 +299,21 @@ end
 function UI.CreateOverviewList()
     local f = UI.overallPanel
     UI.worldLore = button(f, L("lore.zones"), INSET + 155, -246, 112, function() UI.OpenWorldLore() end)
+    UI.overviewHideCompleted = preferenceCheck(f, L("overview.hide_completed"), INSET + 272, -248, 102, function(checked)
+        KronikaAzerothPreferences.hideCompletedOverview = checked
+        UI.overviewPage = 1
+        UI.RenderOverview()
+    end)
     Skin.Divider(f, INSET, -282, CONTENT_WIDTH)
     UI.overviewTabs = {}
     for i, spec in ipairs(overviewGroups) do
-        local b = button(f, L(spec[2]), INSET + (i - 1) * 132, -294, 124, function()
+        local b = button(f, L(spec[2]), INSET, -294, CONTENT_WIDTH, function()
             UI.overviewGroup, UI.overviewPage = spec[1], 1
             UI.RenderOverview()
         end, "tab")
         selectionMarker(b); UI.overviewTabs[i] = b
     end
+    fitTabRow(UI.overviewTabs, INSET, -294, CONTENT_WIDTH, 12)
     UI.overviewSearch = edit(f, INSET + 6, -328, CONTENT_WIDTH - 12, L("overview.search_zone"), function(text)
         UI.overviewQuery, UI.overviewPage = text, 1; UI.RenderOverview()
     end)
@@ -294,7 +337,7 @@ function UI.CreateOverviewList()
         row:SetScript("OnEnter", function(self)
             local s = self.summary
             if not s then return end
-            tip(self, s.zoneName, {L("overview.done_count") .. s.done .. " / " .. s.total,
+            UI.ShowTooltip(self, s.zoneName, {L("overview.done_count") .. s.done .. " / " .. s.total,
                 L("overview.active_count") .. s.activeAll .. L("overview.ready_count") .. s.readyAll,
                 L("overview.available_count") .. s.available .. L("overview.blocked_count") .. s.blocked,
                 L("overview.unknown_count") .. s.unknown,
@@ -317,6 +360,8 @@ end
 
 function UI.RenderOverview()
     if not UI.overviewRows then return end
+    local hideCompleted = KronikaAzerothPreferences.hideCompletedOverview == true
+    UI.overviewHideCompleted:SetChecked(hideCompleted)
     local list = UI.OverviewList()
     local pages = math.max(1, math.ceil(#list / OVERVIEW_ROWS))
     UI.overviewPage = math.max(1, math.min(UI.overviewPage or 1, pages))
@@ -346,7 +391,7 @@ function UI.RenderOverview()
     UI.overviewEmpty:SetText(UI.loading and L("loading.data") or UI.overallMessage
         or not UI.overallSummary and (UI.overallLoading and L("loading.first_progress") or L("loading.waiting_sentence"))
         or UI.overviewQuery and UI.overviewQuery ~= "" and L("search.no_matches")
-        or L("overview.empty"))
+        or L(hideCompleted and "overview.empty_filtered" or "overview.empty"))
     UI.overviewFoot:SetText(UI.overviewGroup == "dungeons" and L("overview.dungeon_scope")
         or UI.overviewGroup == "other" and L("overview.other_scope")
         or L("overview.world_scope"))
@@ -379,7 +424,7 @@ local function questRow(parent, y)
         local start = KH.Adapter.QuestStart(q)
         if start[1] then table.insert(lines, L("quest.pickup_prefix") .. start[1]) end
         table.insert(lines, L("quest.click_tooltip"))
-        tip(self, q.name, lines)
+        UI.ShowTooltip(self, q.name, lines)
     end)
     row:SetScript("OnLeave", UI.HideTooltip)
     row:SetScript("OnClick", function(self)
@@ -435,12 +480,13 @@ function UI.CreateQuestList()
     UI.questFilter, UI.questPage = "all", 1
     UI.questTabs = {}
     for i, spec in ipairs(questFilters) do
-        local b = button(f, L(spec[2]), INSET + (i - 1) * 130, -151, 126, function()
+        local b = button(f, L(spec[2]), INSET, -151, CONTENT_WIDTH, function()
             UI.questFilter, UI.questPage = spec[1], 1
             UI.RenderQuestList()
         end, "tab")
         selectionMarker(b); UI.questTabs[i] = b
     end
+    fitTabRow(UI.questTabs, INSET, -151, CONTENT_WIDTH, 12)
     UI.questSearch = edit(f, INSET + 6, -183, CONTENT_WIDTH - 12, L("quest.search"), function(text)
         UI.questQuery, UI.questPage = text, 1; UI.RenderQuestList()
     end)
@@ -496,7 +542,7 @@ function UI.Create()
     if UI.frame then return UI.frame end
     UI.loading, UI.zoneReady = true, false
     UI.loadingMessage = L("loading.questie")
-    local f = Skin.Frame("KronikaHordyFrame", UIParent, 70 + HEADER_EXTRA)
+    local f = Skin.Frame("ForeverCompletionistFrame", UIParent, 70 + HEADER_EXTRA)
     UI.frame = f
     f:SetSize(WIDTH, COMPACT_HEIGHT); f:SetFrameStrata("MEDIUM"); f:SetClampedToScreen(true)
     f:SetMovable(true); f:EnableMouse(true)
@@ -525,24 +571,24 @@ function UI.Create()
     UI.currentZone:SetHeight(HEADER_ACTION_HEIGHT)
     buttonIcon(UI.currentZone, "pin")
     UI.currentZone:SetScript("OnEnter", function(self)
-        tip(self, L("zone.current"), {UI.currentZoneName or L("zone.open_current")})
+        UI.ShowTooltip(self, L("zone.current"), {UI.currentZoneName or L("zone.open_current")})
     end)
     UI.currentZone:SetScript("OnLeave", UI.HideTooltip)
     UI.bugReport = button(f, "", HEADER_REPORT_X, HEADER_ACTION_Y, 23,
         function() UI.OpenBugReport() end, "quiet")
     rowIcon(UI.bugReport, "report", 17, 3)
     UI.bugReport:SetHeight(HEADER_ACTION_HEIGHT)
-    UI.bugReport:SetScript("OnEnter", function(self) tip(self, L("report.quest_title"), {}) end)
+    UI.bugReport:SetScript("OnEnter", function(self) UI.ShowTooltip(self, L("report.quest_title"), {}) end)
     UI.bugReport:SetScript("OnLeave", UI.HideTooltip)
     UI.language = button(f, KH.Locale.Current():sub(1, 2):upper(), WIDTH - 83, HEADER_ACTION_Y, 42,
         function() UI.OpenLanguage() end, "quiet")
     UI.language:SetHeight(HEADER_ACTION_HEIGHT)
-    UI.language:SetScript("OnEnter", function(self) tip(self, L("locale.title"), {L("locale.hint")}) end)
+    UI.language:SetScript("OnEnter", function(self) UI.ShowTooltip(self, L("locale.title"), {L("locale.hint")}) end)
     UI.language:SetScript("OnLeave", UI.HideTooltip)
     UI.modeButton = button(f, L(KronikaAzerothPreferences.ultraCompletionist and "mode.active_button" or "mode.button"),
         WIDTH - 141, HEADER_ACTION_Y, 54, function() UI.OpenCompletionMode() end, "quiet")
     UI.modeButton:SetHeight(HEADER_ACTION_HEIGHT)
-    UI.modeButton:SetScript("OnEnter", function(self) tip(self, L("mode.title"), {L("mode.description")}) end)
+    UI.modeButton:SetScript("OnEnter", function(self) UI.ShowTooltip(self, L("mode.title"), {L("mode.description")}) end)
     UI.modeButton:SetScript("OnLeave", UI.HideTooltip)
     f:SetScript("OnHide", function() if UI.completionMode then UI.completionMode:Hide() end end)
 
@@ -550,15 +596,17 @@ function UI.Create()
     body:SetPoint("TOPLEFT", 0, -HEADER_EXTRA); body:SetPoint("BOTTOMRIGHT", 0, 0)
     UI.viewTabs = {}
     for i, spec in ipairs(views) do
-        local b = button(body, L(spec[2]), INSET + (i - 1) * 97, -80, 93,
+        local b = button(body, L(spec[2]), INSET, -80, CONTENT_WIDTH,
             function() UI.ShowView(spec[1]) end, "tab", 13)
         buttonIcon(b, spec[1])
         selectionMarker(b); UI.viewTabs[i] = b
     end
+    fitTabRow(UI.viewTabs, INSET, -80, CONTENT_WIDTH, 32)
     UI.zonePanel = CreateFrame("Frame", nil, body); UI.zonePanel:SetAllPoints()
     UI.overallPanel = CreateFrame("Frame", nil, body); UI.overallPanel:SetAllPoints()
     UI.questPanel = CreateFrame("Frame", nil, body); UI.questPanel:SetAllPoints()
     UI.bookPanel = CreateFrame("Frame", nil, body); UI.bookPanel:SetAllPoints()
+    UI.petPanel = CreateFrame("Frame", nil, body); UI.petPanel:SetAllPoints()
     local z, o = UI.zonePanel, UI.overallPanel
     UI.zoneHeading = label(z, "GameFontNormal", INSET, -121, 68)
     UI.zoneHeading:SetText(L("zone.label"))
@@ -572,7 +620,7 @@ function UI.Create()
     UI.progress:SetPoint("CENTER")
     UI.bar:EnableMouse(true)
     UI.bar:SetScript("OnEnter", function(self)
-        tip(self, L("progress.zone_tooltip"), {
+        UI.ShowTooltip(self, L("progress.zone_tooltip"), {
             L(KronikaAzerothPreferences.ultraCompletionist and "mode.formula" or "progress.zone_formula"),
             L(KronikaAzerothPreferences.ultraCompletionist and "mode.excluded" or "progress.excluded"),
             L("progress.blocked"),
@@ -597,7 +645,7 @@ function UI.Create()
     polishFont(UI.overallProgress); UI.overallProgress:SetPoint("CENTER")
     UI.overallBar:EnableMouse(true)
     UI.overallBar:SetScript("OnEnter", function(self)
-        tip(self, L("overview.tooltip"), {
+        UI.ShowTooltip(self, L("overview.tooltip"), {
             L("overview.scope"),
             L("overview.unique"),
             L("overview.excluded"),
@@ -612,6 +660,7 @@ function UI.Create()
     UI.CreateOverviewList()
     UI.CreateQuestList()
     UI.CreateBookList()
+    UI.CreateCompanionList()
     UI.RenderOverall()
     UI.expand = button(z, L("quest.show_list"), INSET, -246, 70, function()
         KH.settings.expanded = not KH.settings.expanded; UI.Layout(); UI.Render()
@@ -630,11 +679,12 @@ function UI.Create()
     UI.listHeading:SetWordWrap(false); UI.listHeading:SetHeight(14)
     UI.tabs = {}
     for i, spec in ipairs(filters) do
-        UI.tabs[i] = button(UI.details, L(spec[2]), INSET + (i - 1) * 78, -22, 76, function()
+        UI.tabs[i] = button(UI.details, L(spec[2]), INSET, -22, CONTENT_WIDTH, function()
             UI.filter = spec[1]; UI.page = 1; UI.Render()
         end, "tab", 11)
         selectionMarker(UI.tabs[i])
     end
+    fitTabRow(UI.tabs, INSET, -22, CONTENT_WIDTH, 12)
     UI.search = edit(UI.details, INSET + 6, -52, CONTENT_WIDTH - 12, L("zone.search_quest"), function(text)
         UI.searchText = text; UI.page = 1; UI.Render()
     end)
@@ -652,7 +702,7 @@ function UI.Create()
     UI.filter, UI.page = "remaining", 1
     UI.Layout()
     UI.Render()
-    UI.RenderBookList()
+    UI.RenderBookList(); UI.RenderCompanionList()
     if KH.settings.visible then f:Show() else f:Hide() end
     return f
 end
@@ -662,11 +712,11 @@ function UI.Layout()
     local expanded = KH.settings.expanded and not UI.loading
     local view = KH.settings.view
     local zone, overall, quests = view == "zone", view == "overall", view == "quests"
-    local books = view == "books"
+    local books, pets = view == "books", view == "companions"
     UI.frame:SetHeight(KH.settings.expanded and FULL_HEIGHT or COMPACT_HEIGHT)
     UI.zonePanel:SetShown(zone); UI.overallPanel:SetShown(overall); UI.questPanel:SetShown(quests)
-    UI.bookPanel:SetShown(books)
-    UI.lock:SetShown(not books); UI.refresh:SetShown(not books)
+    UI.bookPanel:SetShown(books); UI.petPanel:SetShown(pets)
+    UI.lock:SetShown(not books and not pets); UI.refresh:SetShown(not books and not pets)
     UI.details:SetShown(expanded and zone)
     for i, b in ipairs(UI.viewTabs) do
         local selected = views[i][1] == view
@@ -790,9 +840,9 @@ function UI.OpenZones()
     local list, err = KH.Adapter.ZoneList()
     if not list then UI.Error(err); return end
     if not UI.picker then
-        local f = Skin.Frame("KronikaHordyZonePicker", UIParent)
+        local f = Skin.Frame("ForeverCompletionistZonePicker", UIParent)
         UI.picker = f
-        table.insert(UISpecialFrames, "KronikaHordyZonePicker")
+        table.insert(UISpecialFrames, "ForeverCompletionistZonePicker")
         f:SetSize(380, 514); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG"); f:SetClampedToScreen(true)
         f.TitleText:SetText(L("zone.choose"))
         button(f, L("zone.follow_current"), INSET, -92, 380 - 2 * INSET, function()
@@ -829,9 +879,9 @@ end
 
 function UI.TextWindow(title, text, issueURL)
     if not UI.textWindow then
-        local f = Skin.Frame("KronikaHordyText", UIParent)
+        local f = Skin.Frame("ForeverCompletionistText", UIParent)
         UI.textWindow = f
-        table.insert(UISpecialFrames, "KronikaHordyText")
+        table.insert(UISpecialFrames, "ForeverCompletionistText")
         f:SetSize(620, 530); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG"); f:SetClampedToScreen(true)
         local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
         local box = CreateFrame("EditBox", nil, scroll)
@@ -846,7 +896,7 @@ function UI.TextWindow(title, text, issueURL)
         f.issueHint = label(f, "GameFontHighlightSmall", INSET, -84, 548)
         f.issueHint:SetText(L("report.github_hint"))
         f.issueField = edit(f, INSET, -104, 548, L("report.github_url"), function() end)
-        f.issueField:SetScript("OnEnter", function(self) tip(self, L("report.github_url"), {L("report.github_copy")}) end)
+        f.issueField:SetScript("OnEnter", function(self) UI.ShowTooltip(self, L("report.github_url"), {L("report.github_copy")}) end)
         f.issueField:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
         f.issueField:SetScript("OnTextChanged", function(self, user) if user then self:SetText(self.issueURL) end end)
         button(f, L("copy.select"), INSET, -452, 220, function() box:SetFocus(); box:HighlightText() end)
@@ -884,7 +934,7 @@ local function reportContext()
     local build = GetBuildInfo and select(2, GetBuildInfo())
     local mode = KronikaAzerothPreferences and KronikaAzerothPreferences.ultraCompletionist and "Ultra" or "Standard"
     return {
-        string.format("%s %s | Questie %s | QuestieDB %s", KH.displayName, addonVersion("KronikaHordy"), addonVersion("Questie"), addonVersion("QuestieDB")),
+        string.format("%s %s | Questie %s | QuestieDB %s", KH.displayName, addonVersion(addonName), addonVersion("Questie"), addonVersion("QuestieDB")),
         string.format("WoW: Forever | Build: %s | Locale: %s | Mode: %s", build or "?", KH.Locale.Current(), mode),
         string.format("Faction: %s | Class: %s | Level: %s", faction or "?", class or "?", level or "?"),
     }
@@ -911,8 +961,8 @@ local function openQuestReport(q)
 end
 
 local function createQuestCard()
-    local f = Skin.Frame("KronikaHordyQuestCard", UIParent)
-    table.insert(UISpecialFrames, "KronikaHordyQuestCard")
+    local f = Skin.Frame("ForeverCompletionistQuestCard", UIParent)
+    table.insert(UISpecialFrames, "ForeverCompletionistQuestCard")
     f:SetSize(CARD_WIDTH, CARD_HEIGHT)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
@@ -957,11 +1007,146 @@ local function createQuestCard()
     return f
 end
 
-local function showCard(title, subtitle, sections, previous, page, quest)
+local function sizeCompanionModel(model)
+    -- Keep a near-square view, like the in-game collection, within our wider card.
+    local height = PET_PREVIEW_HEIGHT - 28
+    model:SetSize(height * 1.2, height)
+    model:SetPoint("TOP", 0, -4)
+end
+
+local function createCompanionPreview(parent)
+    local preview = CreateFrame("Frame", nil, parent)
+    preview:SetSize(CARD_TEXT_WIDTH, PET_PREVIEW_HEIGHT)
+    preview:SetPoint("TOPLEFT", CARD_PAGE_MARGIN, -15)
+    Skin.Field(preview)
+    preview.icon = preview:CreateTexture(nil, "ARTWORK")
+    preview.icon:SetSize(64, 64)
+    preview.icon:SetPoint("CENTER", 0, 5)
+    preview.hint = label(preview, "GameFontDisableSmall", 0, 0)
+    preview.hint:ClearAllPoints()
+    preview.hint:SetPoint("BOTTOM", 0, 7)
+    preview.hint:SetText(L("pets.rotate_model"))
+
+    local model = CreateFrame("PlayerModel", nil, preview)
+    sizeCompanionModel(model)
+    model:SetPortraitZoom(0)
+    model:EnableMouse(true)
+    model:EnableMouseWheel(true)
+    model:RegisterForDrag("LeftButton")
+    model:SetScript("OnModelLoaded", function(self)
+        if not self.requested then return end
+        self:SetCamDistanceScale(self.cameraScale)
+        self:SetRotation(self.angle, false)
+        preview.icon:Hide()
+        preview.hint:Show()
+    end)
+    model:SetScript("OnDragStart", function(self)
+        self.cursor = GetCursorPosition()
+        self:SetScript("OnUpdate", function(frame)
+            local x = GetCursorPosition()
+            frame.angle = frame.angle + (x - frame.cursor) / frame:GetEffectiveScale() * .015
+            frame.cursor = x
+            frame:SetRotation(frame.angle, false)
+        end)
+    end)
+    model:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+    model:SetScript("OnMouseWheel", function(self, delta)
+        self.cameraScale = math.max(.65, math.min(5, self.cameraScale * 1.25 ^ -delta))
+        self:SetCamDistanceScale(self.cameraScale)
+    end)
+    model:SetScript("OnHide", function(self)
+        self:SetScript("OnUpdate", nil)
+        self.requested = false
+        self:ClearModel()
+    end)
+    preview.model = model
+    return preview
+end
+
+local function fitCompanionScene(scene, actor, camera)
+    local left, back, bottom, right, front, top = actor:GetActiveBoundingBox()
+    if not (left and back and bottom and right and front and top) then return end
+    local width, depth, height = right - left, front - back, top - bottom
+    local radius = math.sqrt(width * width + depth * depth + height * height) * actor:GetScale() / 2
+    local halfFov = scene:GetCameraFieldOfView() / 2
+    if radius <= 0 or halfFov <= 0 or halfFov >= math.pi / 2 then return end
+
+    -- The journal camera is framed for its own inset. Fit our view to the pet
+    -- once its bounds and scale are ready, with room for it to turn.
+    local distance = radius * 1.12 / math.sin(halfFov)
+    actor:SetUseCenterForOrigin(true, true, true)
+    actor:SetPosition(0, 0, 0)
+    camera:SetTargetSpline(nil)
+    camera:SetTarget(0, 0, 0)
+    camera:SetMinZoomDistance(distance * .6)
+    camera:SetMaxZoomDistance(distance * 1.9)
+    camera:SetZoomDistance(distance)
+    camera:SnapAllInterpolatedValues()
+    camera:SynchronizeCamera()
+    actor:SetOnSizeChangedCallback(nil)
+end
+
+local function showCompanionScene(preview, display, sceneID)
+    if not (ModelSceneMixin and display and display > 0 and sceneID and sceneID > 0) then return false end
+    if not preview.scene then
+        local scene = CreateFrame("ModelScene", nil, preview, "ModelSceneMixinTemplate")
+        sizeCompanionModel(scene)
+        scene:EnableMouse(true)
+        scene:EnableMouseWheel(true)
+        scene:HookScript("OnHide", function(self) self:ClearScene() end)
+        preview.scene = scene
+    end
+    local scene = preview.scene
+    scene:Show()
+    scene:TransitionToModelSceneID(sceneID, CAMERA_TRANSITION_TYPE_IMMEDIATE, CAMERA_MODIFICATION_TYPE_DISCARD, true)
+    local wrapped = scene:GetActorByTag("wrapped")
+    if wrapped then wrapped:Hide() end
+    local actor = scene:GetActorByTag("unwrapped")
+    local camera = scene:GetActiveCamera()
+    if actor and camera and camera:GetCameraType() == "OrbitCamera" then
+        actor:SetOnSizeChangedCallback(function(model) fitCompanionScene(scene, model, camera) end)
+    end
+    if actor and actor:SetModelByCreatureDisplayID(display) then
+        preview.icon:Hide()
+        preview.hint:Show()
+        return true
+    end
+    scene:Hide()
+    return false
+end
+
+local function renderCompanionPreview(card, entry)
+    if not entry then
+        if card.companionPreview then card.companionPreview:Hide() end
+        return 0
+    end
+    local preview = card.companionPreview or createCompanionPreview(card.content)
+    card.companionPreview = preview
+    local model = preview.model
+    local display, creature, sceneID = KH.Companions.ModelInfo(entry)
+    if preview.scene then preview.scene:Hide() end
+    model:Hide()
+    preview.icon:SetTexture(entry.icon or 134400)
+    preview.icon:Show()
+    preview.hint:Hide()
+    preview:Show()
+    if not showCompanionScene(preview, display, sceneID) then
+        model.angle, model.cameraScale = .4, 1.45
+        model.requested = (display and display > 0) or (creature and creature > 0)
+        if model.requested then
+            model:Show()
+            if display and display > 0 then model:SetDisplayInfo(display)
+            else model:SetCreature(creature) end
+        end
+    end
+    return PET_PREVIEW_HEIGHT + 12
+end
+
+local function showCard(title, subtitle, sections, previous, page, quest, companion)
     local f = UI.questCard or createQuestCard()
     UI.questCard = f
     f:SetFrameStrata("DIALOG")
-    f.refreshLibrary = nil
+    f.refreshLibrary, f.companionEntry = nil, companion
     if UI.textWindow then UI.textWindow:Hide() end
     f:SetScale(math.min(KH.settings.scale, (UIParent:GetWidth() - 24) / CARD_WIDTH,
         (UIParent:GetHeight() - 24) / CARD_HEIGHT))
@@ -1002,7 +1187,7 @@ local function showCard(title, subtitle, sections, previous, page, quest)
     f.pageAfter:SetEnabled(hasPages and page.index < page.total)
     f:Show()
 
-    local copy, y, actionIndex = {title, subtitle}, 15, 0
+    local copy, y, actionIndex = {title, subtitle}, 15 + renderCompanionPreview(f, companion), 0
     for index, section in ipairs(sections) do
         local block = f.sections[index]
         if not block then
@@ -1092,9 +1277,9 @@ function UI.OpenCompletionMode()
     UI.HideTooltip()
     local f = UI.completionMode
     if not f then
-        f = Skin.Frame("KronikaHordyCompletionMode", UIParent, 56)
+        f = Skin.Frame("ForeverCompletionistCompletionMode", UIParent, 56)
         UI.completionMode = f
-        table.insert(UISpecialFrames, "KronikaHordyCompletionMode")
+        table.insert(UISpecialFrames, "ForeverCompletionistCompletionMode")
         f:SetSize(414, 214)
         f:SetPoint("CENTER")
         f:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -1652,6 +1837,28 @@ function UI.OpenBook(book, previous)
     UI.questCard.refreshLibrary = function() UI.OpenBook(book, previous) end
 end
 
+local function collectionRow(panel, y, icon, open, onHover)
+    local row = CreateFrame("Button", nil, panel)
+    row:SetSize(CONTENT_WIDTH, 33)
+    row:SetPoint("TOPLEFT", INSET, y)
+    Skin.ListRow(row)
+    row.icon = rowIcon(row, icon, 18, 6)
+    row.name = listLabel(row, 29, -1, CONTENT_WIDTH - 51)
+    row.status = listLabel(row, 29, -17, CONTENT_WIDTH - 51, true)
+    local chevron = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 16, -5, 12)
+    chevron:SetFont(FONT_PATH, 17, ""); chevron:SetText("›")
+    row:SetScript("OnEnter", function(self)
+        if self.entry then UI.ShowTooltip(self, self.entry.name, onHover(self.entry)) end
+    end)
+    row:SetScript("OnLeave", UI.HideTooltip)
+    row:SetScript("OnClick", function(self)
+        if not self.entry then return end
+        UI.HideTooltip()
+        open(self.entry)
+    end)
+    return row
+end
+
 function UI.CreateBookList()
     local panel = UI.bookPanel
     UI.bookFilter, UI.bookPage = "all", 1
@@ -1670,25 +1877,27 @@ function UI.CreateBookList()
     heading:SetText(L("books.pins_heading"))
     UI.bookMapTabs = {}
     for i, spec in ipairs(bookMapModes) do
-        local b = button(panel, L(spec[2]), INSET + 109 + (i - 1) * 92, -174, 89, function()
-            KH.settings.bookMapMode = spec[1] or nil
+        local b = button(panel, L(spec[2]), INSET + 109, -174, CONTENT_WIDTH - 109, function()
+            KH.settings.bookMapMode = spec[1]
             KH.Books.RefreshMap()
             UI.RenderBookList()
         end, "tab", 12)
         selectionMarker(b)
         UI.bookMapTabs[i] = b
     end
+    fitTabRow(UI.bookMapTabs, INSET + 109, -174, CONTENT_WIDTH - 109, 12)
 
     Skin.Divider(panel, INSET, -208, CONTENT_WIDTH)
     UI.bookTabs = {}
     for i, spec in ipairs(bookFilters) do
-        local b = button(panel, L(spec[2]), INSET + (i - 1) * 130, -214, 125, function()
+        local b = button(panel, L(spec[2]), INSET, -214, CONTENT_WIDTH, function()
             UI.bookFilter, UI.bookPage = spec[1], 1
             UI.RenderBookList()
         end, "tab", 13)
         selectionMarker(b)
         UI.bookTabs[i] = b
     end
+    fitTabRow(UI.bookTabs, INSET, -214, CONTENT_WIDTH, 12)
 
     local searchHint = L("books.search")
     UI.bookSearch = edit(panel, INSET + 6, -244, CONTENT_WIDTH - 12, searchHint, function()
@@ -1701,27 +1910,12 @@ function UI.CreateBookList()
 
     UI.bookRows = {}
     for i = 1, BOOK_ROWS do
-        local row = CreateFrame("Button", nil, panel)
-        row:SetSize(CONTENT_WIDTH, 33)
-        row:SetPoint("TOPLEFT", INSET, -271 - (i - 1) * 33)
-        Skin.ListRow(row)
-        row.icon = rowIcon(row, "books", 18, 6)
-        row.name = listLabel(row, 29, -1, CONTENT_WIDTH - 51)
-        row.status = listLabel(row, 29, -17, CONTENT_WIDTH - 51, true)
-        local chevron = label(row, "GameFontNormalSmall", CONTENT_WIDTH - 16, -5, 12)
-        chevron:SetFont(FONT_PATH, 17, ""); chevron:SetText("›")
-        row:SetScript("OnEnter", function(self)
-            local entry = self.entry
-            if entry then tip(self, entry.name, {entry.zone, L("books.status." .. entry.status)}) end
-        end)
-        row:SetScript("OnLeave", UI.HideTooltip)
-        row:SetScript("OnClick", function(self)
-            if not self.entry then return end
+        UI.bookRows[i] = collectionRow(panel, -271 - (i - 1) * 33, "books", function(entry)
             UI.bookSearch:ClearFocus()
-            UI.HideTooltip()
-            UI.OpenBook(self.entry.book, function() UI.questCard:Hide() end)
+            UI.OpenBook(entry.book)
+        end, function(entry)
+            return {entry.zone, L("books.status." .. entry.status)}
         end)
-        UI.bookRows[i] = row
     end
 
     UI.bookEmpty = label(panel, "GameFontHighlight", INSET, -281, CONTENT_WIDTH)
@@ -1748,7 +1942,7 @@ function UI.RenderBookList()
     UI.bookBar:SetValue(total > 0 and delivered / total or 0)
     Skin.Progress(UI.bookBar, total > 0 and delivered == total)
     for i, b in ipairs(UI.bookMapTabs) do
-        local selected = bookMapModes[i][1] == (KH.settings.bookMapMode or false)
+        local selected = bookMapModes[i][1] == KH.settings.bookMapMode
         b:SetEnabled(not selected); b.selected:SetShown(selected)
     end
     for i, b in ipairs(UI.bookTabs) do
@@ -1785,6 +1979,133 @@ function UI.RefreshLibrary()
     UI.RenderBookList()
     local card = UI.questCard
     if card and card:IsShown() and card.refreshLibrary then card.refreshLibrary() end
+end
+
+local function companionMeta(entry)
+    local status = L("pets.status." .. entry.status)
+    if entry.kind == "unknown" and entry.status == "unverified" then return status end
+    return L("pets.kind." .. entry.kind) .. "  ·  " .. status
+end
+
+function UI.OpenCompanion(entry)
+    local sections = {}
+    local point = entry.point
+    local actions = point and waypointActions({point}, point.title .. " · " .. bookLocation(point), true)
+    addSection(sections, L("pets.obtain"), KH.Companions.SourceText(entry), actions)
+    if entry.item then
+        local itemName = KH.Companions.ItemName(entry.item)
+        addSection(sections, L("pets.item"), itemName and (itemName .. "  ·  #" .. entry.item) or "#" .. entry.item)
+    end
+    showCard(entry.name, companionMeta(entry) .. "  ·  #" .. entry.id, sections, function() UI.questCard:Hide() end,
+        nil, nil, entry)
+end
+
+function UI.CreateCompanionList()
+    local panel = UI.petPanel
+    UI.petPage = 1
+    local heading = label(panel, "GameFontNormal", INSET, -122, CONTENT_WIDTH)
+    heading:SetText(L("pets.title"))
+    UI.petBar = CreateFrame("StatusBar", nil, panel)
+    UI.petBar:SetSize(CONTENT_WIDTH, 18)
+    UI.petBar:SetPoint("TOPLEFT", INSET, -148)
+    Skin.Bar(UI.petBar)
+    UI.petBar:SetMinMaxValues(0, 1)
+    UI.petProgress = UI.petBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    polishFont(UI.petProgress)
+    UI.petProgress:SetPoint("CENTER")
+
+    UI.petShowPaid = preferenceCheck(panel, L("pets.include_paid"), INSET, -175, 167, function(checked)
+        KronikaAzerothPreferences.showPaidCompanions = checked
+        UI.petPage = 1
+        UI.RenderCompanionList()
+    end)
+    UI.petMissing = preferenceCheck(panel, L("pets.only_missing"), INSET + 209, -175, 149, function(checked)
+        UI.petOnlyMissing = checked
+        UI.petPage = 1
+        UI.RenderCompanionList()
+    end)
+    UI.petSourceCount = label(panel, "GameFontDisableSmall", INSET + 6, -209, CONTENT_WIDTH - 12)
+    local searchHint = L("pets.search")
+    UI.petSearch = edit(panel, INSET + 6, -237, CONTENT_WIDTH - 12, searchHint, function()
+        UI.petPage = 1
+        UI.RenderCompanionList()
+    end)
+    UI.petSearchHint = label(UI.petSearch, "GameFontDisableSmall", 8, -4, CONTENT_WIDTH - 28)
+    UI.petSearchHint:SetWordWrap(false)
+    UI.petSearchHint:SetText(searchHint)
+
+    UI.petRows = {}
+    for i = 1, BOOK_ROWS do
+        UI.petRows[i] = collectionRow(panel, -266 - (i - 1) * 33, "companions", function(entry)
+            UI.petSearch:ClearFocus()
+            UI.OpenCompanion(entry)
+        end, function(entry)
+            return {companionMeta(entry), KH.Companions.SourceText(entry)}
+        end)
+    end
+    UI.petEmpty = label(panel, "GameFontHighlight", INSET, -270, CONTENT_WIDTH)
+    UI.petPrev, UI.petNext, UI.petPages = mainPager(panel, PAGER_TOP, function()
+        UI.petPage = UI.petPage - 1
+        UI.RenderCompanionList()
+    end, function()
+        UI.petPage = UI.petPage + 1
+        UI.RenderCompanionList()
+    end)
+end
+
+function UI.RenderCompanionList()
+    if not UI.petRows or KH.settings.view ~= "companions" then return end
+    local showPaid = KronikaAzerothPreferences.showPaidCompanions ~= false
+    local query = UI.petSearch:GetText() or ""
+    local rows, counts = KH.Companions.List(showPaid, UI.petOnlyMissing, query)
+    UI.petShowPaid:SetChecked(showPaid)
+    UI.petMissing:SetChecked(UI.petOnlyMissing == true)
+    UI.petSearchHint:SetShown(query == "")
+    UI.petProgress:SetText(counts.ready and L("pets.progress", counts.owned, counts.target) or L("pets.reading_collection", counts.total))
+    UI.petBar:SetValue(counts.ready and counts.target > 0 and counts.owned / counts.target or 0)
+    Skin.Progress(UI.petBar, counts.ready and counts.target > 0 and counts.owned == counts.target)
+    UI.petSourceCount:SetText(L("pets.unknown_count", counts.total, counts.unknownSource))
+
+    local pages = math.max(1, math.ceil(#rows / BOOK_ROWS))
+    UI.petPage = math.max(1, math.min(UI.petPage, pages))
+    local offset = (UI.petPage - 1) * BOOK_ROWS
+    UI.petPrev:SetEnabled(UI.petPage > 1)
+    UI.petNext:SetEnabled(UI.petPage < pages)
+    UI.petPages:SetText(L("pagination.range", #rows > 0 and offset + 1 or 0, math.min(offset + BOOK_ROWS, #rows), #rows))
+    local emptyMessage = UI.petOnlyMissing and not counts.ready and "pets.waiting"
+        or query:find("%S") and "search.no_matches" or "pets.empty"
+    UI.petEmpty:SetText(L(emptyMessage))
+    UI.petEmpty:SetShown(#rows == 0)
+    for i, row in ipairs(UI.petRows) do
+        local entry = rows[offset + i]
+        row.entry = entry
+        row:SetShown(entry ~= nil)
+        if entry then
+            Skin.SetIcon(row.icon, entry.status == "owned" and "done"
+                or entry.status == "missing" and "available" or "blocked")
+            row.name:SetText(entry.status == "owned" and "|cff73cf73" .. entry.name .. "|r" or entry.name)
+            row.status:SetText(companionMeta(entry))
+        end
+    end
+end
+
+function UI.ShowCompanions()
+    KH.settings.visible = true
+    UI.frame:Show()
+    UI.ShowView("companions")
+end
+
+function UI.RefreshCompanions()
+    UI.RenderCompanionList()
+    local card = UI.questCard
+    if not (card and card:IsShown() and card.companionEntry) then return end
+    local rows = KH.Companions.List(true, false, tostring(card.companionEntry.id))
+    for _, entry in ipairs(rows) do
+        if entry.id == card.companionEntry.id and entry.status ~= card.companionEntry.status then
+            UI.OpenCompanion(entry)
+            break
+        end
+    end
 end
 
 function UI.OpenWorldLore()

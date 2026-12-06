@@ -2,7 +2,7 @@
 
 Formerly **Azeroth Quest Completionist**.
 
-Track quests and plan dungeon runs in **World of Warcraft: Forever**. Open the addon with **`/fc`**. The original **`/aqc`** command also works. The interface and dungeon guides are available in English and Polish.
+Track quests, collect books and pets, and plan dungeon runs in **World of Warcraft: Forever**. Open the addon with **`/fc`**. The original **`/aqc`** command also works. The interface and dungeon guides are available in English and Polish.
 
 - See quests still needed for a zone’s completion with **To 100%**.
 - Open quest cards for objectives, pickup and turn-in locations, and related quests.
@@ -10,15 +10,25 @@ Track quests and plan dungeon runs in **World of Warcraft: Forever**. Open the a
 
 ## Install
 
-Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `KronikaHordy` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.15.0-beta.1**. See the [addon guide](addon/KronikaHordy/README.md) for details.
+Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `ForeverCompletionist` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.16.0-beta.1**. See the [addon guide](addon/ForeverCompletionist/README.md) for details.
 
-The map icon in the header jumps to your current zone from any view. The **Progress** tab covers your character, and **Missing** lists unfinished quests across zones. The bracketed number on a quest row and card is the quest’s level.
+Upgrading from the old addon folder? See [moving or resetting settings](addon/ForeverCompletionist/README.md#moving-or-resetting-settings).
+
+The map icon in the header jumps to your current zone from any view. The **Progress** tab covers your character, and **Missing** lists unfinished quests across zones. Enable **Hide completed** to hide 100% categories in Progress. The bracketed number on a quest row and card is the quest’s level.
 
 ## Library books
 
-Open **Books** or **`/fc books`** for the Forever library catalog. Search by title or item ID and filter the results to missing books or your current zone. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. Use the map controls to show missing books or all known locations. Clicking a map icon opens the book card. TomTom is optional. The disputed Feralas location is labelled on its card.
+Open **Books** or **`/fc books`** for the Forever library catalog. Search by title or item ID and filter the results to missing books or your current zone. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. Use **Map icons** to show missing books or all known locations on the world map and minimap. Minimap icons appear when you are close to a book and follow the current zoom and rotation. Clicking an icon opens the book card. TomTom is optional. The disputed Feralas location is labelled on its card.
 
-The catalog adapts location data from [Librarian Books Forever](https://www.curseforge.com/wow/addons/librarian-forever/files/9944606) by Nacho Roca. The package includes its [MIT notice](addon/KronikaHordy/Licenses/Librarian-MIT.txt).
+The catalog adapts location data from [Librarian Books Forever](https://www.curseforge.com/wow/addons/librarian-forever/files/9944606) by Nacho Roca. The package includes its [MIT notice](addon/ForeverCompletionist/Licenses/Librarian-MIT.txt).
+
+## Companion pets
+
+Open **Pets** or **`/fc pets`** to browse companions in WoW: Forever. The list reads your account collection from the game journal. Search by pet, source, species ID or teaching item ID. Pet cards show a draggable in-game model, acquisition steps where known, and a map point where one has been verified. Pets from the original 2004 Collector’s Edition and discontinued promotions appear only when they are in your journal. Entries with unconfirmed sources are searchable in the full list. **Only missing** shows uncollected entries with a documented Forever source. The progress target includes those sources and any other pets you already own.
+
+Clear **Show paid pets** to remove pets tied to a paid pack, collector’s edition, special subscription or paid zone access from the list and collection counter. Pets you can buy with in-game gold stay in the list. Both this setting and **Hide completed** are remembered across characters.
+
+Species data comes from [Forever’s BattlePetSpecies table](https://wago.tools/db2/BattlePetSpecies/csv?build=1.60.1.71309) and names are cross-checked against [Forever Codex](https://forever-codex.com/collections/pets/). Acquisition notes use [Forever item and companion records](https://www.wowhead.com/forever/guide/collections/pets-locations-sources), [live vendor observations](https://wowfah.com/items/miscellaneous/pet) from Efficient Games (CC BY 4.0), [Blizzard’s edition details](https://worldofwarcraft.blizzard.com/en-us/forever/) and its [subscription reward announcement](https://worldofwarcraft.blizzard.com/en-gb/news/24310658/unlock-a-year-of-world-of-warcraft-and-get-bonus-treasures).
 
 ## Report a bug
 

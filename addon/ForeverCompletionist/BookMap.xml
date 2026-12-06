@@ -1,5 +1,5 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <Button name="AQCLibraryBookPinTemplate" virtual="true">
+    <Button name="ForeverCompletionistLibraryBookMarkerTemplate" virtual="true">
         <Size x="20" y="20"/>
         <Layers>
             <Layer level="BORDER">
@@ -17,8 +17,10 @@
                 </Texture>
             </Layer>
         </Layers>
+    </Button>
+    <Button name="ForeverCompletionistLibraryBookPinTemplate" inherits="ForeverCompletionistLibraryBookMarkerTemplate" virtual="true">
         <Scripts>
-            <OnLoad>AQCInitializeLibraryBookPin(self)</OnLoad>
+            <OnLoad>ForeverCompletionistInitializeLibraryBookPin(self)</OnLoad>
         </Scripts>
     </Button>
 </Ui>
