@@ -16,7 +16,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostic details
-      description: If available, paste the text from /aqc bug. Jeśli możesz, wklej tekst z /aqc bug.
+      description: If available, paste the text from /fc bug. Jeśli możesz, wklej tekst z /fc bug.
       render: text
     validations:
       required: false
