@@ -1,7 +1,7 @@
 local addonName, KH = ...
 
 KH.displayName = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Title")
-    or "Azeroth Quest Completionist"
+    or "Forever Completionist"
 
 local Locale = {}
 KH.Locale = Locale

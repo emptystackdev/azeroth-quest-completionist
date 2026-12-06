@@ -20,8 +20,8 @@ local CARD_INSET, CARD_BOTTOM, CARD_PAGE_MARGIN = 24, 65, 15
 local CARD_PAGE_WIDTH = CARD_WIDTH - 2 * CARD_INSET - 22
 local CARD_TEXT_WIDTH = CARD_PAGE_WIDTH - 2 * CARD_PAGE_MARGIN
 local CARD_TITLE_SIZE, CARD_META_SIZE = 28, 14
-local QUEST_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml"
-local ADDON_ISSUE_URL = "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=addon-report.yml"
+local QUEST_ISSUE_URL = "https://github.com/emptystackdev/forever-completionist/issues/new?template=quest-report.yml"
+local ADDON_ISSUE_URL = "https://github.com/emptystackdev/forever-completionist/issues/new?template=addon-report.yml"
 local filters = {{"remaining", "quest.remaining"}, {"ready", "quest.ready_filter"}, {"done", "quest.done_filter"}, {"extra", "quest.outside_progress"}, {"all", "quest.all"}}
 local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}, {"books", "books.title"}}
 local viewLabel = {}
@@ -884,7 +884,7 @@ local function reportContext()
     local build = GetBuildInfo and select(2, GetBuildInfo())
     local mode = KronikaAzerothPreferences and KronikaAzerothPreferences.ultraCompletionist and "Ultra" or "Standard"
     return {
-        string.format("AQC %s | Questie %s | QuestieDB %s", addonVersion("KronikaHordy"), addonVersion("Questie"), addonVersion("QuestieDB")),
+        string.format("%s %s | Questie %s | QuestieDB %s", KH.displayName, addonVersion("KronikaHordy"), addonVersion("Questie"), addonVersion("QuestieDB")),
         string.format("WoW: Forever | Build: %s | Locale: %s | Mode: %s", build or "?", KH.Locale.Current(), mode),
         string.format("Faction: %s | Class: %s | Level: %s", faction or "?", class or "?", level or "?"),
     }

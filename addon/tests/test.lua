@@ -627,7 +627,8 @@ assert(loadfile(ADDON_PATH.."QuestProgress.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."UI.lua"))("KronikaHordy",KH)
 assert(loadfile(ADDON_PATH.."Main.lua"))("KronikaHordy",KH)
 test("slash commands register when obsolete quest event is rejected",function()
-    eq(SLASH_KRONIKAHORDY1,"/aqc");eq(SLASH_KRONIKAHORDY2,"/kh");eq(SLASH_KRONIKAHORDY3,"/kronika")
+    eq(SLASH_KRONIKAHORDY1,"/fc");eq(SLASH_KRONIKAHORDY2,"/kh");eq(SLASH_KRONIKAHORDY3,"/kronika")
+    eq(SLASH_KRONIKAHORDY4,"/aqc")
     eq(type(SlashCmdList.KRONIKAHORDY),"function")
 end)
 local addonSlash = SlashCmdList.KRONIKAHORDY
@@ -689,8 +690,8 @@ test("initial scan and real errors remain visible while empty results refresh si
     local text,extras=ui.overallProgress.text,ui.overallExtras.text
     ui.SetOverallLoading()
     eq(ui.overallProgress.text,text);eq(ui.overallExtras.text,extras)
-    ui.UpdateOverall(nil,"Błąd odczytu — /aqc debug")
-    eq(ui.overallProgress.text,"Błąd odczytu — /aqc debug");eq(ui.overallStats.activeAll.text,"W toku: —")
+    ui.UpdateOverall(nil,"Błąd odczytu — /fc debug")
+    eq(ui.overallProgress.text,"Błąd odczytu — /fc debug");eq(ui.overallStats.activeAll.text,"W toku: —")
     ui.UpdateOverall(saved)
 end)
 
@@ -745,11 +746,11 @@ end)
 
 test("the header shows the full character name while zone reports omit identifying details",function()
     local original=UnitNameUnmodified
-    eq(KH.UI.frame.TitleText.text,"Azeroth Quest Completionist")
+    eq(KH.UI.frame.TitleText.text,"Forever Completionist")
     eq(KH.UI.character.text,"Mira Paprotnik")
     KH.UI.Report();assert(not KH.UI.textWindow.box.text:find("Mira Paprotnik",1,true))
     assert(not KH.UI.textWindow.box.text:find("TestRealm",1,true))
-    assert(KH.UI.textWindow.box.text:find("Azeroth Quest Completionist",1,true))
+    assert(KH.UI.textWindow.box.text:find("Forever Completionist",1,true))
     UnitNameUnmodified=function()return "Aldona","Brzegowka" end
     KH.UI.Render();eq(KH.UI.character.text,"Aldona Brzegowka")
     KH.UI.Report();assert(not KH.UI.textWindow.box.text:find("Aldona Brzegowka",1,true))
@@ -771,8 +772,8 @@ test("a completed quest card opens a GitHub report without the name, realm, or r
     local dialog = KH.UI.textWindow
     local report = dialog.box:GetText()
     assert(dialog:IsShown() and dialog.issueField:IsShown() and dialog.box.focus)
-    eq(dialog.issueField:GetText(), "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml")
-    for _, expected in ipairs({"(#1)", "Status: done", "WoW quest flag: true", "AQC 0.13.0-beta.7", "QuestieDB test-db"}) do
+    eq(dialog.issueField:GetText(), "https://github.com/emptystackdev/forever-completionist/issues/new?template=quest-report.yml")
+    for _, expected in ipairs({"(#1)", "Status: done", "WoW quest flag: true", "Forever Completionist 0.13.0-beta.7", "QuestieDB test-db"}) do
         assert(report:find(expected, 1, true), expected)
     end
     assert(not report:find("Mira Paprotnik", 1, true))
@@ -799,7 +800,7 @@ test("addon reports open from the header and slash command while waiting for que
     assert(dialog:IsShown() and dialog.issueField:IsShown() and dialog.box.focus)
     eq(dialog.TitleText:GetText(), "Zgłoś błąd addonu")
     eq(dialog.issueField:GetText(),
-        "https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=addon-report.yml")
+        "https://github.com/emptystackdev/forever-completionist/issues/new?template=addon-report.yml")
     assert(report:find("QuestieDB", 1, true))
     assert(report:find("View: zone | Zone data available: false", 1, true))
     for _, private in ipairs({"Mira Paprotnik", "TestRealm", "Private server text"}) do
@@ -1268,8 +1269,8 @@ test("background refresh leaves overview rows visible and errors do not pretend 
     local ui=KH.UI;ui.UpdateOverall(overviewFixture());ui.ShowView("overall")
     local old=ui.overviewRows[1].summary
     ui.SetOverallLoading();eq(ui.overviewRows[1].summary,old);eq(ui.overviewRows[1].shown,true)
-    ui.UpdateOverall(nil,"Błąd odczytu — /aqc debug")
-    eq(ui.overviewRows[1].shown,false);eq(ui.overviewEmpty.text,"Błąd odczytu — /aqc debug")
+    ui.UpdateOverall(nil,"Błąd odczytu — /fc debug")
+    eq(ui.overviewRows[1].shown,false);eq(ui.overviewEmpty.text,"Błąd odczytu — /fc debug")
     local unknown=KH.Core.Summarize({quest(999,nil,"UNKNOWN")})
     ui.UpdateOverall(unknown);eq(ui.overallBar.value,0)
     assert(ui.overallProgress.text:find("niepełne dane",1,true))
@@ -1649,7 +1650,7 @@ test("map actions use real UI map IDs, cap duplicate pins, and fall back safely"
         {map=1413,x=26,y=52,title="Patrol"},{map=1411,x=11,y=12,title="Patrol"}}
     local count, opened = 0
     TomTom={AddWaypoint=function(_,map,x,y,options)
-        count=count+1;eq(map,1413);eq(options.persistent,false);eq(options.source,"Azeroth Quest Completionist")
+        count=count+1;eq(map,1413);eq(options.persistent,false);eq(options.source,"Forever Completionist")
         eq(x,(24+count)/100);eq(y,(50+count)/100);return {}
     end}
     C_Map.OpenWorldMap=function(map) opened=map end
