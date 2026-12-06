@@ -19,16 +19,18 @@ local CARD_WIDTH, CARD_HEIGHT = 584, 584
 local CARD_INSET, CARD_BOTTOM, CARD_PAGE_MARGIN = 24, 65, 15
 local CARD_PAGE_WIDTH = CARD_WIDTH - 2 * CARD_INSET - 22
 local CARD_TEXT_WIDTH = CARD_PAGE_WIDTH - 2 * CARD_PAGE_MARGIN
-local CARD_TITLE_SIZE, CARD_META_SIZE, PET_PREVIEW_HEIGHT = 28, 14, 225
+local CARD_TITLE_SIZE, CARD_META_SIZE, COLLECTION_PREVIEW_HEIGHT = 28, 14, 225
 local QUEST_ISSUE_URL = "https://github.com/emptystackdev/forever-completionist/issues/new?template=quest-report.yml"
 local ADDON_ISSUE_URL = "https://github.com/emptystackdev/forever-completionist/issues/new?template=addon-report.yml"
 local filters = {{"remaining", "quest.remaining"}, {"ready", "quest.ready_filter"}, {"done", "quest.done_filter"}, {"extra", "quest.outside_progress"}, {"all", "quest.all"}}
-local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}, {"books", "books.title"}, {"companions", "pets.tab"}}
+local views = {{"zone", "zone.label"}, {"overall", "overview.tab"}, {"quests", "quest.tab"}, {"books", "books.title"}, {"companions", "pets.tab"}, {"mounts", "mounts.tab"}}
 local viewLabel = {}
 for _, view in ipairs(views) do viewLabel[view[1]] = view[2] end
 local bookFilters = {{"all", "quest.all"}, {"missing", "books.only_missing"}, {"zone", "books.current_zone"}}
 local bookMapModes = {{false, "books.pins_hidden"}, {"missing", "books.only_missing"}, {"all", "quest.all"}}
-local questFilters = {{"all", "quest.all"}, {"ready", "quest.ready_filter"}, {"available", "quest.available_now"}}
+local questFilters = {{"all", "quest.all"}, {"now", "quest.actionable"},
+    {"ready", "quest.ready_filter"}, {"available", "quest.available_now"}}
+local actionableStatuses = {ready = true, active = true, available = true}
 local overviewGroups = {{"world", "zone.list"}, {"dungeons", "dungeon.list"}, {"other", "overview.other_categories"}}
 local OVERVIEW_ROWS = 8
 local OVERVIEW_COUNT_WIDTH, OVERVIEW_ROW_PADDING = 100, 4
@@ -151,11 +153,11 @@ local function rowIcon(frame, key, size, offset, offsetY)
     return icon
 end
 
-local function buttonIcon(control, key)
-    control.icon = rowIcon(control, key, 17, 5)
+local function buttonIcon(control, key, tight)
+    control.icon = rowIcon(control, key, tight and 15 or 17, tight and 1 or 5)
     control.caption:ClearAllPoints()
-    control.caption:SetPoint("TOPLEFT", 25, 0)
-    control.caption:SetPoint("BOTTOMRIGHT", -3, 0)
+    control.caption:SetPoint("TOPLEFT", tight and 18 or 25, 0)
+    control.caption:SetPoint("BOTTOMRIGHT", tight and -1 or -3, 0)
     control.caption:SetJustifyH("LEFT")
 end
 
@@ -268,9 +270,9 @@ function UI.ShowView(view)
     if UI.overviewSearch then UI.overviewSearch:ClearFocus() end
     if UI.questSearch then UI.questSearch:ClearFocus() end
     if UI.bookSearch then UI.bookSearch:ClearFocus() end
-    if UI.petSearch then UI.petSearch:ClearFocus() end
+    for _, collection in pairs(UI.collections) do collection.search:ClearFocus() end
     if UI.questCard and UI.questCard:IsShown() and not UI.questCard.afterDismiss then UI.questCard:Hide() end
-    UI.Layout(); UI.Render(); UI.RenderOverall(); UI.RenderBookList(); UI.RenderCompanionList()
+    UI.Layout(); UI.Render(); UI.RenderOverall(); UI.RenderBookList(); UI.RenderCollections()
 end
 
 function UI.OpenCurrentZone()
@@ -509,8 +511,9 @@ function UI.RenderQuestList()
         UI.questListSource, UI.questList = summary, remainingQuests(summary)
     end
     local rows, query = {}, string.lower(UI.questQuery or "")
+    local filter = UI.questFilter
     for _, q in ipairs(UI.questList) do
-        if (UI.questFilter == "all" or q.status == UI.questFilter)
+        if (filter == "all" or q.status == filter or (filter == "now" and actionableStatuses[q.status]))
             and (query == "" or string.find(string.lower(q.name), query, 1, true)
                 or string.find(tostring(q.id), query, 1, true)
                 or string.find(string.lower(KH.Adapter.QuestZone(q) or ""), query, 1, true)) then
@@ -532,8 +535,9 @@ function UI.RenderQuestList()
     UI.questEmpty:SetText(UI.loading and L("loading.data") or UI.overallMessage
         or not summary and (UI.overallLoading and L("loading.first_quests") or L("loading.waiting_sentence"))
         or query ~= "" and L("search.no_matches")
-        or UI.questFilter == "available" and L("quest.none_available")
-        or UI.questFilter == "ready" and L("quest.none_ready")
+        or filter == "now" and L("quest.none_actionable")
+        or filter == "available" and L("quest.none_available")
+        or filter == "ready" and L("quest.none_ready")
         or (summary and summary.unknown > 0) and L("quest.none_confirmed")
         or L("quest.none_remaining"))
 end
@@ -546,6 +550,7 @@ function UI.Create()
     UI.frame = f
     f:SetSize(WIDTH, COMPACT_HEIGHT); f:SetFrameStrata("MEDIUM"); f:SetClampedToScreen(true)
     f:SetMovable(true); f:EnableMouse(true)
+    f.TitleText:SetHeight(0)
     f.TitleText:SetText(KH.displayName)
     UI.character = label(f, "GameFontDisableSmall", INSET, -50, CONTENT_WIDTH)
     UI.character:SetWordWrap(false); UI.character:SetHeight(14)
@@ -598,15 +603,14 @@ function UI.Create()
     for i, spec in ipairs(views) do
         local b = button(body, L(spec[2]), INSET, -80, CONTENT_WIDTH,
             function() UI.ShowView(spec[1]) end, "tab", 13)
-        buttonIcon(b, spec[1])
+        buttonIcon(b, spec[1], true)
         selectionMarker(b); UI.viewTabs[i] = b
     end
-    fitTabRow(UI.viewTabs, INSET, -80, CONTENT_WIDTH, 32)
+    fitTabRow(UI.viewTabs, INSET - 12, -80, CONTENT_WIDTH + 24, 19)
     UI.zonePanel = CreateFrame("Frame", nil, body); UI.zonePanel:SetAllPoints()
     UI.overallPanel = CreateFrame("Frame", nil, body); UI.overallPanel:SetAllPoints()
     UI.questPanel = CreateFrame("Frame", nil, body); UI.questPanel:SetAllPoints()
     UI.bookPanel = CreateFrame("Frame", nil, body); UI.bookPanel:SetAllPoints()
-    UI.petPanel = CreateFrame("Frame", nil, body); UI.petPanel:SetAllPoints()
     local z, o = UI.zonePanel, UI.overallPanel
     UI.zoneHeading = label(z, "GameFontNormal", INSET, -121, 68)
     UI.zoneHeading:SetText(L("zone.label"))
@@ -660,7 +664,7 @@ function UI.Create()
     UI.CreateOverviewList()
     UI.CreateQuestList()
     UI.CreateBookList()
-    UI.CreateCompanionList()
+    UI.CreateCreatureLists(body)
     UI.RenderOverall()
     UI.expand = button(z, L("quest.show_list"), INSET, -246, 70, function()
         KH.settings.expanded = not KH.settings.expanded; UI.Layout(); UI.Render()
@@ -702,7 +706,7 @@ function UI.Create()
     UI.filter, UI.page = "remaining", 1
     UI.Layout()
     UI.Render()
-    UI.RenderBookList(); UI.RenderCompanionList()
+    UI.RenderBookList(); UI.RenderCollections()
     if KH.settings.visible then f:Show() else f:Hide() end
     return f
 end
@@ -712,11 +716,13 @@ function UI.Layout()
     local expanded = KH.settings.expanded and not UI.loading
     local view = KH.settings.view
     local zone, overall, quests = view == "zone", view == "overall", view == "quests"
-    local books, pets = view == "books", view == "companions"
+    local books = view == "books"
+    local browsingCollection = books or UI.collections[view] ~= nil
     UI.frame:SetHeight(KH.settings.expanded and FULL_HEIGHT or COMPACT_HEIGHT)
     UI.zonePanel:SetShown(zone); UI.overallPanel:SetShown(overall); UI.questPanel:SetShown(quests)
-    UI.bookPanel:SetShown(books); UI.petPanel:SetShown(pets)
-    UI.lock:SetShown(not books and not pets); UI.refresh:SetShown(not books and not pets)
+    UI.bookPanel:SetShown(books)
+    for key, collection in pairs(UI.collections) do collection.panel:SetShown(key == view) end
+    UI.lock:SetShown(not browsingCollection); UI.refresh:SetShown(not browsingCollection)
     UI.details:SetShown(expanded and zone)
     for i, b in ipairs(UI.viewTabs) do
         local selected = views[i][1] == view
@@ -1007,16 +1013,16 @@ local function createQuestCard()
     return f
 end
 
-local function sizeCompanionModel(model)
+local function sizeCollectionModel(model)
     -- Keep a near-square view, like the in-game collection, within our wider card.
-    local height = PET_PREVIEW_HEIGHT - 28
+    local height = COLLECTION_PREVIEW_HEIGHT - 28
     model:SetSize(height * 1.2, height)
     model:SetPoint("TOP", 0, -4)
 end
 
-local function createCompanionPreview(parent)
+local function createCollectionPreview(parent)
     local preview = CreateFrame("Frame", nil, parent)
-    preview:SetSize(CARD_TEXT_WIDTH, PET_PREVIEW_HEIGHT)
+    preview:SetSize(CARD_TEXT_WIDTH, COLLECTION_PREVIEW_HEIGHT)
     preview:SetPoint("TOPLEFT", CARD_PAGE_MARGIN, -15)
     Skin.Field(preview)
     preview.icon = preview:CreateTexture(nil, "ARTWORK")
@@ -1028,7 +1034,7 @@ local function createCompanionPreview(parent)
     preview.hint:SetText(L("pets.rotate_model"))
 
     local model = CreateFrame("PlayerModel", nil, preview)
-    sizeCompanionModel(model)
+    sizeCollectionModel(model)
     model:SetPortraitZoom(0)
     model:EnableMouse(true)
     model:EnableMouseWheel(true)
@@ -1063,7 +1069,7 @@ local function createCompanionPreview(parent)
     return preview
 end
 
-local function fitCompanionScene(scene, actor, camera)
+local function fitCollectionScene(scene, actor, camera)
     local left, back, bottom, right, front, top = actor:GetActiveBoundingBox()
     if not (left and back and bottom and right and front and top) then return end
     local width, depth, height = right - left, front - back, top - bottom
@@ -1086,11 +1092,11 @@ local function fitCompanionScene(scene, actor, camera)
     actor:SetOnSizeChangedCallback(nil)
 end
 
-local function showCompanionScene(preview, display, sceneID)
+local function showCollectionScene(preview, display, sceneID)
     if not (ModelSceneMixin and display and display > 0 and sceneID and sceneID > 0) then return false end
     if not preview.scene then
         local scene = CreateFrame("ModelScene", nil, preview, "ModelSceneMixinTemplate")
-        sizeCompanionModel(scene)
+        sizeCollectionModel(scene)
         scene:EnableMouse(true)
         scene:EnableMouseWheel(true)
         scene:HookScript("OnHide", function(self) self:ClearScene() end)
@@ -1104,7 +1110,7 @@ local function showCompanionScene(preview, display, sceneID)
     local actor = scene:GetActorByTag("unwrapped")
     local camera = scene:GetActiveCamera()
     if actor and camera and camera:GetCameraType() == "OrbitCamera" then
-        actor:SetOnSizeChangedCallback(function(model) fitCompanionScene(scene, model, camera) end)
+        actor:SetOnSizeChangedCallback(function(model) fitCollectionScene(scene, model, camera) end)
     end
     if actor and actor:SetModelByCreatureDisplayID(display) then
         preview.icon:Hide()
@@ -1115,23 +1121,25 @@ local function showCompanionScene(preview, display, sceneID)
     return false
 end
 
-local function renderCompanionPreview(card, entry)
-    if not entry then
-        if card.companionPreview then card.companionPreview:Hide() end
+local function renderCollectionPreview(card, previewData)
+    if not previewData then
+        if card.collectionPreview then card.collectionPreview:Hide() end
         return 0
     end
-    local preview = card.companionPreview or createCompanionPreview(card.content)
-    card.companionPreview = preview
+    local preview = card.collectionPreview or createCollectionPreview(card.content)
+    card.collectionPreview = preview
     local model = preview.model
-    local display, creature, sceneID = KH.Companions.ModelInfo(entry)
+    local entry = previewData.entry
+    local display, creature, sceneID = previewData.collection.provider.ModelInfo(entry)
     if preview.scene then preview.scene:Hide() end
     model:Hide()
     preview.icon:SetTexture(entry.icon or 134400)
     preview.icon:Show()
     preview.hint:Hide()
     preview:Show()
-    if not showCompanionScene(preview, display, sceneID) then
-        model.angle, model.cameraScale = .4, 1.45
+    if not showCollectionScene(preview, display, sceneID) then
+        model.angle = .4
+        model.cameraScale = previewData.collection.view == "mounts" and 1.7 or 1.45
         model.requested = (display and display > 0) or (creature and creature > 0)
         if model.requested then
             model:Show()
@@ -1139,14 +1147,14 @@ local function renderCompanionPreview(card, entry)
             else model:SetCreature(creature) end
         end
     end
-    return PET_PREVIEW_HEIGHT + 12
+    return COLLECTION_PREVIEW_HEIGHT + 12
 end
 
-local function showCard(title, subtitle, sections, previous, page, quest, companion)
+local function showCard(title, subtitle, sections, previous, page, quest, previewData)
     local f = UI.questCard or createQuestCard()
     UI.questCard = f
     f:SetFrameStrata("DIALOG")
-    f.refreshLibrary, f.companionEntry = nil, companion
+    f.refreshLibrary, f.collection = nil, previewData
     if UI.textWindow then UI.textWindow:Hide() end
     f:SetScale(math.min(KH.settings.scale, (UIParent:GetWidth() - 24) / CARD_WIDTH,
         (UIParent:GetHeight() - 24) / CARD_HEIGHT))
@@ -1187,7 +1195,7 @@ local function showCard(title, subtitle, sections, previous, page, quest, compan
     f.pageAfter:SetEnabled(hasPages and page.index < page.total)
     f:Show()
 
-    local copy, y, actionIndex = {title, subtitle}, 15 + renderCompanionPreview(f, companion), 0
+    local copy, y, actionIndex = {title, subtitle}, 15 + renderCollectionPreview(f, previewData), 0
     for index, section in ipairs(sections) do
         local block = f.sections[index]
         if not block then
@@ -1454,7 +1462,7 @@ function UI.QuestDetails(q, previous, context)
     local map = approach and adapter.UiMap(approach.area)
     local actions = waypointActions(detail.waypoints.objectives, map and L("map.objective"))
     if map then
-        local label = L("map.approach")
+        local label = L(approach.label or "map.approach")
         local trail = waypointActions({
             {map = map, x = approach.x, y = approach.y, title = label .. " · " .. q.name},
         }, label)
@@ -1834,7 +1842,13 @@ function UI.OpenBook(book, previous)
     end
     showCard(name, L("books.status." .. books.Status(book)), sections, previous)
     UI.questCard:SetFrameStrata("FULLSCREEN_DIALOG")
-    UI.questCard.refreshLibrary = function() UI.OpenBook(book, previous) end
+    UI.questCard.refreshLibrary = function(changed)
+        if not changed[book.item] then return end
+        local scroll = UI.questCard.scroll
+        local offset = scroll:GetVerticalScroll()
+        UI.OpenBook(book, previous)
+        scroll:SetVerticalScroll(math.min(offset, scroll:GetVerticalScrollRange()))
+    end
 end
 
 local function collectionRow(panel, y, icon, open, onHover)
@@ -1879,6 +1893,7 @@ function UI.CreateBookList()
     for i, spec in ipairs(bookMapModes) do
         local b = button(panel, L(spec[2]), INSET + 109, -174, CONTENT_WIDTH - 109, function()
             KH.settings.bookMapMode = spec[1]
+            KH.settings.bookMapModeChosen = true
             KH.Books.RefreshMap()
             UI.RenderBookList()
         end, "tab", 12)
@@ -1975,108 +1990,159 @@ function UI.OpenBooks()
     UI.ShowView("books")
 end
 
-function UI.RefreshLibrary()
+function UI.RefreshLibrary(changed)
     UI.RenderBookList()
     local card = UI.questCard
-    if card and card:IsShown() and card.refreshLibrary then card.refreshLibrary() end
+    if card and card:IsShown() and card.refreshLibrary then card.refreshLibrary(changed) end
 end
 
-local function companionMeta(entry)
+local function collectionMeta(entry, includeSource)
     local status = L("pets.status." .. entry.status)
-    if entry.kind == "unknown" and entry.status == "unverified" then return status end
-    return L("pets.kind." .. entry.kind) .. "  ·  " .. status
+    local faction = entry.faction or (entry.source and "shared")
+    local meta = faction and L("collections.faction." .. faction) .. "  ·  " .. status or status
+    if includeSource and entry.kind ~= "unknown" then
+        local kind = entry.kind == "pvp" and L("mounts.kind.pvp") or L("pets.kind." .. entry.kind)
+        meta = meta .. "  ·  " .. kind
+    end
+    return meta
+end
+
+local function openCreatureEntry(collection, entry)
+    local sections = {}
+    if collection.view == "mounts" then
+        local usability = KH.Mounts.UsabilityText(entry)
+        if usability then addSection(sections, L("mounts.usability"), usability) end
+    end
+    local point = entry.point
+    local actions = point and waypointActions({point}, point.title .. " · " .. bookLocation(point), true)
+    addSection(sections, L("pets.obtain"), collection.provider.SourceText(entry), actions)
+    if entry.level then
+        local requirement = entry.class and L("mounts.class_level", L("mounts.class." .. entry.class), entry.level)
+            or L("mounts.level." .. entry.level)
+        addSection(sections, L("mounts.riding"), requirement)
+    end
+    if entry.item then
+        local itemName = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(entry.item)
+        addSection(sections, L(collection.locale .. ".item"), itemName and (itemName .. "  ·  #" .. entry.item) or "#" .. entry.item)
+    end
+    showCard(entry.name, collectionMeta(entry, true) .. "  ·  #" .. entry.id, sections,
+        function() UI.questCard:Hide() end, nil, nil, {entry = entry, collection = collection})
 end
 
 function UI.OpenCompanion(entry)
-    local sections = {}
-    local point = entry.point
-    local actions = point and waypointActions({point}, point.title .. " · " .. bookLocation(point), true)
-    addSection(sections, L("pets.obtain"), KH.Companions.SourceText(entry), actions)
-    if entry.item then
-        local itemName = KH.Companions.ItemName(entry.item)
-        addSection(sections, L("pets.item"), itemName and (itemName .. "  ·  #" .. entry.item) or "#" .. entry.item)
-    end
-    showCard(entry.name, companionMeta(entry) .. "  ·  #" .. entry.id, sections, function() UI.questCard:Hide() end,
-        nil, nil, entry)
+    openCreatureEntry(UI.collections.companions, entry)
 end
 
-function UI.CreateCompanionList()
-    local panel = UI.petPanel
-    UI.petPage = 1
-    local heading = label(panel, "GameFontNormal", INSET, -122, CONTENT_WIDTH)
-    heading:SetText(L("pets.title"))
-    UI.petBar = CreateFrame("StatusBar", nil, panel)
-    UI.petBar:SetSize(CONTENT_WIDTH, 18)
-    UI.petBar:SetPoint("TOPLEFT", INSET, -148)
-    Skin.Bar(UI.petBar)
-    UI.petBar:SetMinMaxValues(0, 1)
-    UI.petProgress = UI.petBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    polishFont(UI.petProgress)
-    UI.petProgress:SetPoint("CENTER")
+local function createCreatureList(parent, view, locale, provider, paidPreference, missingPreference)
+    local panel = CreateFrame("Frame", nil, parent)
+    panel:SetAllPoints()
+    local collection = {panel = panel, page = 1, rows = {}, view = view,
+        locale = locale, provider = provider, paidPreference = paidPreference, missingPreference = missingPreference}
+    local heading = label(panel, "GameFontNormal", INSET, -122, 172)
+    heading:SetText(L(locale .. ".title"))
+    heading:SetWordWrap(false)
+    collection.scopeTabs = {}
+    local scopeLabels = {"collections.scope.faction", "collections.scope.account"}
+    for index, key in ipairs(scopeLabels) do
+        local tab = button(panel, L(key), INSET + 174, -115, 100, function()
+            KronikaAzerothPreferences.collectionAccountWide = index == 2
+            for _, list in pairs(UI.collections) do list.page = 1 end
+            UI.RenderCollections()
+        end, "tab", 12)
+        selectionMarker(tab)
+        collection.scopeTabs[index] = tab
+    end
+    fitTabRow(collection.scopeTabs, INSET + 174, -115, CONTENT_WIDTH - 174, 12)
+    local bar = CreateFrame("StatusBar", nil, panel)
+    collection.bar = bar
+    bar:SetSize(CONTENT_WIDTH, 18)
+    bar:SetPoint("TOPLEFT", INSET, -148)
+    Skin.Bar(bar)
+    bar:SetMinMaxValues(0, 1)
+    collection.progress = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    polishFont(collection.progress)
+    collection.progress:SetPoint("CENTER")
 
-    UI.petShowPaid = preferenceCheck(panel, L("pets.include_paid"), INSET, -175, 167, function(checked)
-        KronikaAzerothPreferences.showPaidCompanions = checked
-        UI.petPage = 1
-        UI.RenderCompanionList()
+    local function reset()
+        collection.page = 1
+        UI.RenderCollections()
+    end
+    collection.showPaid = preferenceCheck(panel, L(locale .. ".include_paid"), INSET, -175, 167, function(checked)
+        KronikaAzerothPreferences[paidPreference] = checked
+        reset()
     end)
-    UI.petMissing = preferenceCheck(panel, L("pets.only_missing"), INSET + 209, -175, 149, function(checked)
-        UI.petOnlyMissing = checked
-        UI.petPage = 1
-        UI.RenderCompanionList()
+    collection.missing = preferenceCheck(panel, L("pets.only_missing"), INSET + 209, -175, 149, function(checked)
+        KronikaAzerothPreferences[missingPreference] = checked
+        reset()
     end)
-    UI.petSourceCount = label(panel, "GameFontDisableSmall", INSET + 6, -209, CONTENT_WIDTH - 12)
-    local searchHint = L("pets.search")
-    UI.petSearch = edit(panel, INSET + 6, -237, CONTENT_WIDTH - 12, searchHint, function()
-        UI.petPage = 1
-        UI.RenderCompanionList()
-    end)
-    UI.petSearchHint = label(UI.petSearch, "GameFontDisableSmall", 8, -4, CONTENT_WIDTH - 28)
-    UI.petSearchHint:SetWordWrap(false)
-    UI.petSearchHint:SetText(searchHint)
+    collection.sourceCount = label(panel, "GameFontDisableSmall", INSET + 6, -209, CONTENT_WIDTH - 12)
+    local searchHint = L(locale .. ".search")
+    collection.search = edit(panel, INSET + 6, -237, CONTENT_WIDTH - 12, searchHint, reset)
+    collection.searchHint = label(collection.search, "GameFontDisableSmall", 8, -4, CONTENT_WIDTH - 28)
+    collection.searchHint:SetWordWrap(false)
+    collection.searchHint:SetText(searchHint)
 
-    UI.petRows = {}
     for i = 1, BOOK_ROWS do
-        UI.petRows[i] = collectionRow(panel, -266 - (i - 1) * 33, "companions", function(entry)
-            UI.petSearch:ClearFocus()
-            UI.OpenCompanion(entry)
+        collection.rows[i] = collectionRow(panel, -266 - (i - 1) * 33, view, function(entry)
+            collection.search:ClearFocus()
+            openCreatureEntry(collection, entry)
         end, function(entry)
-            return {companionMeta(entry), KH.Companions.SourceText(entry)}
+            return {collectionMeta(entry, true), provider.SourceText(entry)}
         end)
     end
-    UI.petEmpty = label(panel, "GameFontHighlight", INSET, -270, CONTENT_WIDTH)
-    UI.petPrev, UI.petNext, UI.petPages = mainPager(panel, PAGER_TOP, function()
-        UI.petPage = UI.petPage - 1
-        UI.RenderCompanionList()
+    collection.empty = label(panel, "GameFontHighlight", INSET, -270, CONTENT_WIDTH)
+    collection.prev, collection.next, collection.pages = mainPager(panel, PAGER_TOP, function()
+        collection.page = collection.page - 1
+        UI.RenderCollections()
     end, function()
-        UI.petPage = UI.petPage + 1
-        UI.RenderCompanionList()
+        collection.page = collection.page + 1
+        UI.RenderCollections()
     end)
+    return collection
 end
 
-function UI.RenderCompanionList()
-    if not UI.petRows or KH.settings.view ~= "companions" then return end
-    local showPaid = KronikaAzerothPreferences.showPaidCompanions ~= false
-    local query = UI.petSearch:GetText() or ""
-    local rows, counts = KH.Companions.List(showPaid, UI.petOnlyMissing, query)
-    UI.petShowPaid:SetChecked(showPaid)
-    UI.petMissing:SetChecked(UI.petOnlyMissing == true)
-    UI.petSearchHint:SetShown(query == "")
-    UI.petProgress:SetText(counts.ready and L("pets.progress", counts.owned, counts.target) or L("pets.reading_collection", counts.total))
-    UI.petBar:SetValue(counts.ready and counts.target > 0 and counts.owned / counts.target or 0)
-    Skin.Progress(UI.petBar, counts.ready and counts.target > 0 and counts.owned == counts.target)
-    UI.petSourceCount:SetText(L("pets.unknown_count", counts.total, counts.unknownSource))
+function UI.CreateCreatureLists(parent)
+    UI.collections = {
+        companions = createCreatureList(parent, "companions", "pets", KH.Companions,
+            "showPaidCompanions", "onlyMissingCompanions"),
+        mounts = createCreatureList(parent, "mounts", "mounts", KH.Mounts, "showPaidMounts", "onlyMissingMounts"),
+    }
+end
+
+function UI.RenderCollections()
+    local collection = UI.collections and UI.collections[KH.settings.view]
+    if not collection then return end
+    local showPaid = KronikaAzerothPreferences[collection.paidPreference] ~= false
+    local query = collection.search:GetText() or ""
+    local accountWide = KronikaAzerothPreferences.collectionAccountWide == true
+    local onlyMissing = KronikaAzerothPreferences[collection.missingPreference] == true
+    local rows, counts = collection.provider.List(showPaid, onlyMissing, query, accountWide)
+    for index, tab in ipairs(collection.scopeTabs) do
+        local selected = (index == 2) == accountWide
+        tab:SetEnabled(not selected)
+        tab.selected:SetShown(selected)
+    end
+    collection.showPaid:SetChecked(showPaid)
+    collection.missing:SetChecked(onlyMissing)
+    collection.searchHint:SetShown(query == "")
+    collection.progress:SetText(counts.ready and L("pets.progress", counts.owned, counts.target)
+        or L("pets.reading_collection", counts.total))
+    collection.bar:SetValue(counts.ready and counts.target > 0 and counts.owned / counts.target or 0)
+    Skin.Progress(collection.bar, counts.ready and counts.target > 0 and counts.owned == counts.target)
+    collection.sourceCount:SetText(L("pets.unknown_count", counts.total, counts.unknownSource))
 
     local pages = math.max(1, math.ceil(#rows / BOOK_ROWS))
-    UI.petPage = math.max(1, math.min(UI.petPage, pages))
-    local offset = (UI.petPage - 1) * BOOK_ROWS
-    UI.petPrev:SetEnabled(UI.petPage > 1)
-    UI.petNext:SetEnabled(UI.petPage < pages)
-    UI.petPages:SetText(L("pagination.range", #rows > 0 and offset + 1 or 0, math.min(offset + BOOK_ROWS, #rows), #rows))
-    local emptyMessage = UI.petOnlyMissing and not counts.ready and "pets.waiting"
-        or query:find("%S") and "search.no_matches" or "pets.empty"
-    UI.petEmpty:SetText(L(emptyMessage))
-    UI.petEmpty:SetShown(#rows == 0)
-    for i, row in ipairs(UI.petRows) do
+    collection.page = math.max(1, math.min(collection.page, pages))
+    local offset = (collection.page - 1) * BOOK_ROWS
+    collection.prev:SetEnabled(collection.page > 1)
+    collection.next:SetEnabled(collection.page < pages)
+    collection.pages:SetText(L("pagination.range", #rows > 0 and offset + 1 or 0, math.min(offset + BOOK_ROWS, #rows), #rows))
+    local waiting = (onlyMissing or collection.view == "mounts") and not counts.ready
+    local emptyMessage = waiting and collection.locale .. ".waiting"
+        or query:find("%S") and "search.no_matches" or collection.locale .. ".empty"
+    collection.empty:SetText(L(emptyMessage))
+    collection.empty:SetShown(#rows == 0)
+    for i, row in ipairs(collection.rows) do
         local entry = rows[offset + i]
         row.entry = entry
         row:SetShown(entry ~= nil)
@@ -2084,25 +2150,27 @@ function UI.RenderCompanionList()
             Skin.SetIcon(row.icon, entry.status == "owned" and "done"
                 or entry.status == "missing" and "available" or "blocked")
             row.name:SetText(entry.status == "owned" and "|cff73cf73" .. entry.name .. "|r" or entry.name)
-            row.status:SetText(companionMeta(entry))
+            row.status:SetText(collectionMeta(entry))
         end
     end
 end
 
-function UI.ShowCompanions()
+function UI.ShowCollection(view)
     KH.settings.visible = true
     UI.frame:Show()
-    UI.ShowView("companions")
+    UI.ShowView(view)
 end
 
-function UI.RefreshCompanions()
-    UI.RenderCompanionList()
+function UI.RefreshCollection(view)
+    if KH.settings.view == view then UI.RenderCollections() end
     local card = UI.questCard
-    if not (card and card:IsShown() and card.companionEntry) then return end
-    local rows = KH.Companions.List(true, false, tostring(card.companionEntry.id))
+    local preview = card and card.collection
+    if not (card and card:IsShown() and preview and preview.collection.view == view) then return end
+    local rows = preview.collection.provider.List(true, false, tostring(preview.entry.id),
+        KronikaAzerothPreferences.collectionAccountWide == true)
     for _, entry in ipairs(rows) do
-        if entry.id == card.companionEntry.id and entry.status ~= card.companionEntry.status then
-            UI.OpenCompanion(entry)
+        if entry.id == preview.entry.id and entry.status ~= preview.entry.status then
+            openCreatureEntry(preview.collection, entry)
             break
         end
     end

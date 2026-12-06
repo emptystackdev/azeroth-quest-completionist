@@ -262,7 +262,7 @@ local qdb={DoableStates=reasons,
 }
 local zoneMap={[17]={[1]=true,[2]=true,[3]=true,[4]=true,[5]=true},[14]={[1]=true,[6]=true}}
 local zoneDB={GetZonesWithQuests=function()return zoneMap end,GetAreaIdByName=function()return 17 end,GetParentZoneId=function()return nil end}
-zoneDB.GetUiMapIdByAreaId=function(_,id) return ({[17]=1413,[14]=1411,[8]=1435,[33]=1434,[357]=1444})[id] end
+zoneDB.GetUiMapIdByAreaId=function(_,id) return ({[17]=1413,[14]=1411,[8]=1435,[33]=1434,[357]=1444,[440]=1446})[id] end
 zoneDB.GetRelevantZones=function(map)
     -- Includes a raid, battleground and Forever dungeon to test real category semantics.
     local lookup={[2]={[17]="The Barrens",[14]="Durotar"},[9]={[16911]="The Drowned City",[2717]="Molten Core"},
@@ -645,6 +645,8 @@ assert(loadfile(ADDON_PATH.."Books.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."BookMap.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."CompanionData.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."Companions.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."MountData.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."Mounts.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."DungeonRunStages.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."DungeonGuide.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."QuestProgress.lua"))("ForeverCompletionist",KH)
@@ -1092,6 +1094,7 @@ end
 test("the addon title, character name and shortcuts have separate header lines",function()
     local ui=KH.UI
     eq(ui.frame.TitleText.justifyH,"LEFT");eq(ui.character.justifyH,"LEFT")
+    eq(ui.frame.TitleText.height, 0)
     local title,character=bounds(ui.frame.TitleText,ui.frame),bounds(ui.character,ui.frame)
     eq(title.x,character.x)
     assert(title.x+title.w<=bounds(ui.frame.CloseButton,ui.frame).x)
@@ -1311,34 +1314,49 @@ test("companion catalog handles duplicate catches, unknown APIs, item search and
     eq(KH.Companions.List(true, false, "93")[1].status, "owned")
     eq(KH.Companions.List(true, false, "107")[1].status, "owned")
     eq(#KH.Companions.List(true, true, "93"), 0)
-    C_PetJournal = saved
+    local oldFaction = UnitFactionGroup
+    UnitFactionGroup = function() return "Horde" end
+    eq(#KH.Companions.List(true, true, "Prairie Chicken"), 0)
+    local chicken, wholeAccount = KH.Companions.List(true, true, "Prairie Chicken", true)
+    eq(chicken[1].id, 5004); eq(chicken[1].faction, "Alliance")
+    local _, currentFaction = KH.Companions.List(true, true, "Prairie Chicken")
+    eq(wholeAccount.target, currentFaction.target + 1)
+    UnitFactionGroup = function() return "Alliance" end
+    eq(KH.Companions.List(true, true, "Prairie Chicken")[1].id, 5004)
+    local slime = KH.Companions.List(true, true, "Excitable Slime")[1]
+    eq(slime.faction, nil)
+    assert(KH.Companions.SourceText(slime):find("Hordy", 1, true))
+    assert(KH.Companions.SourceText(slime):find("odkupić", 1, true))
+    eq(KH.Companions.List(true, true, "Sprite Darter Hatchling")[1].faction, nil)
+    UnitFactionGroup, C_PetJournal = oldFaction, saved
 end)
 
 test("pet slash command, saved purchase filter, pet cards, and journal events work together", function()
     local savedJournal, savedView = C_PetJournal, KH.settings.view
     local savedPref = KronikaAzerothPreferences.showPaidCompanions
     local ui, found = KH.UI, false
+    local pets = ui.collections.companions
     C_PetJournal = {
         GetOwnedPetIDs = function() return found and {"pup"} or {} end,
         GetPetInfoTableByPetID = function() return {speciesID = 5121, name = "Prairie Wolf Pup"} end,
     }
     addonSlash("pets")
-    eq(KH.settings.view, "companions"); eq(ui.petPanel.shown, true)
-    eq(ui.petProgress.text, "Postęp kolekcji 0 / 79")
-    assert(ui.petSourceCount.text:find("Katalog 117", 1, true))
-    ui.petShowPaid:SetChecked(false)
-    ui.petShowPaid.scripts.OnClick(ui.petShowPaid)
-    eq(ui.petProgress.text, "Postęp kolekcji 0 / 73")
+    eq(KH.settings.view, "companions"); eq(pets.panel.shown, true)
+    eq(pets.progress.text, "Postęp kolekcji 0 / 79")
+    assert(pets.sourceCount.text:find("Katalog 117", 1, true))
+    pets.showPaid:SetChecked(false)
+    pets.showPaid.scripts.OnClick(pets.showPaid)
+    eq(pets.progress.text, "Postęp kolekcji 0 / 73")
     eq(KronikaAzerothPreferences.showPaidCompanions, false)
-    ui.petSearch:SetText("277508"); ui.petSearch.scripts.OnTextChanged(ui.petSearch, true)
-    eq(ui.petRows[1].entry.id, 5121)
-    eq(ui.petRows[1].icon.texture, ui.rows[1].icon.texture)
-    eq(ui.petRows[1].icon.uv[1], 98 / 128)
-    ui.petRows[1].scripts.OnClick(ui.petRows[1])
+    pets.search:SetText("277508"); pets.search.scripts.OnTextChanged(pets.search, true)
+    eq(pets.rows[1].entry.id, 5121)
+    eq(pets.rows[1].icon.texture, ui.rows[1].icon.texture)
+    eq(pets.rows[1].icon.uv[1], 98 / 128)
+    pets.rows[1].scripts.OnClick(pets.rows[1])
     eq(ui.questCard.TitleText.text, "Prairie Wolf Pup")
     assert(ui.questCard.copyText:find("Mayhoa Skyhoof", 1, true))
     assert(ui.questCard.actions[1].text:find("64.9, 38.6", 1, true))
-    local preview = ui.questCard.companionPreview
+    local preview = ui.questCard.collectionPreview
     eq(preview.model.creatureID, KH.CompanionData[5121].creature)
     eq(preview.icon.shown, true)
     assert(bounds(preview, ui.questCard).y + preview.height < bounds(ui.questCard.sections[1].title, ui.questCard).y)
@@ -1360,15 +1378,140 @@ test("pet slash command, saved purchase filter, pet cards, and journal events wo
     GetCursorPosition = priorCursor
     found = true
     event("PET_JOURNAL_LIST_UPDATE")
-    eq(ui.petProgress.text, "Postęp kolekcji 1 / 73")
-    eq(ui.petRows[1].icon.uv[1], 34 / 128)
+    eq(pets.progress.text, "Postęp kolekcji 1 / 73")
+    eq(pets.rows[1].icon.uv[1], 34 / 128)
     assert(ui.questCard.meta.text:find("Zebrany", 1, true))
     ui.OpenBook(KH.LibraryData.books[1])
     eq(preview.shown, false)
     ui.questCard:Hide()
-    ui.petSearch:SetText("")
+    pets.search:SetText("")
     KronikaAzerothPreferences.showPaidCompanions = savedPref
     C_PetJournal = savedJournal
+    ui.ShowView(savedView)
+end)
+
+test("mount catalog follows the journal and separates paid, faction, class and unconfirmed mounts", function()
+    local savedJournal, savedFaction, savedClass = C_MountJournal, UnitFactionGroup, UnitClass
+    local savedPaid = KronikaAzerothPreferences.showPaidMounts
+    local savedCompanionPaid = KronikaAzerothPreferences.showPaidCompanions
+    local savedMountMissing = KronikaAzerothPreferences.onlyMissingMounts
+    local savedScope = KronikaAzerothPreferences.collectionAccountWide
+    KronikaAzerothPreferences.collectionAccountWide = nil
+    local ui, savedView = KH.UI, KH.settings.view
+    local mounts = ui.collections.mounts
+    local records = {
+        [97] = {"Swift Blue Raptor", 23241, false},
+        [91] = {"Swift Palomino", 23227, true, true, 1},
+        [3085] = {"Spectral Bear", 1302661, true},
+        [84] = {"Summon Charger", 23214, false},
+        [83] = {"Summon Dreadsteed", 23161, false},
+        [3067] = {"Pack Kodo", 1301636, false},
+        [3111] = {"Cerulean Prideclaw", 1309208, false},
+        [2952] = {"Swift Empyrean Galestrider", 1286011, false},
+        [7001] = {"Unreviewed mount", 55555, false},
+        [7002] = {"[PH] Placeholder", 55556, false},
+        [7003] = {"Owned variant", 55557, true, true},
+        [7004] = {"Unavailable hidden variant", 55558, false, true},
+    }
+    local faction, class = "Horde", "SHAMAN"
+    local canSummon, summonReason = false, "Requires Journeyman Riding"
+    UnitFactionGroup = function() return faction end
+    UnitClass = function() return class, class end
+    C_MountJournal = nil
+    local rows, counts = KH.Mounts.List(true, true, "")
+    eq(#rows, 0); eq(counts.ready, false)
+    C_MountJournal = {
+        GetMountIDs = function() return {97, 91, 84, 83, 3111, 2952, 7001, 7002, 7003, 7004, 97} end,
+        GetMountInfoByID = function(id)
+            local record = records[id]
+            if record then
+                return record[1], record[2], 132253, nil, nil, 0, nil, record[5] ~= nil, record[5], record[4], record[3]
+            end
+        end,
+        GetMountInfoExtraByID = function(id)
+            if id == 97 then return 10191, "", "Mount Journal", false, 230, 4 end
+        end,
+        GetMountUsabilityByID = function(id, checkIndoors)
+            eq(id, 97); eq(checkIndoors, false)
+            return canSummon, summonReason
+        end,
+    }
+    rows, counts = KH.Mounts.List(true, false, "")
+    eq(#rows, 7); eq(counts.target, 6); eq(counts.owned, 2)
+    eq(counts.ready, true); eq(counts.unknownSource, 2)
+    local palomino = KH.Mounts.List(true, false, "palomino", true)[1]
+    eq(palomino.status, "owned"); eq(palomino.faction, "Alliance")
+    local bear, combined = KH.Mounts.List(true, false, "Spectral Bear", true)
+    eq(#bear, 1); eq(bear[1].status, "owned"); eq(bear[1].faction, nil)
+    eq(combined.target, 9); eq(combined.owned, 3)
+    eq(#KH.Mounts.List(false, true, "", true), 4)
+    eq(#KH.Mounts.List(true, true, ""), 4)
+    eq(#KH.Mounts.List(false, true, ""), 2)
+    eq(#KH.Mounts.List(true, false, "PALOMINO"), 0)
+    eq(#KH.Mounts.List(true, false, "dreadsteed"), 0)
+    faction, class = "Alliance", "PALADIN"
+    eq(KH.Mounts.List(true, true, "3067")[1].point.title, "Huey Sunnydale")
+    eq(KH.Mounts.List(true, true, "charger")[1].id, 84)
+    eq(#KH.Mounts.List(true, false, "zjolnir"), 0)
+    eq(KH.Mounts.List(true, false, "Spectral Bear")[1].status, "owned")
+    faction, class = "Horde", "SHAMAN"
+
+    addonSlash("mounts")
+    eq(KH.settings.view, "mounts"); eq(mounts.panel.shown, true)
+    mounts.showPaid:SetChecked(false); mounts.showPaid.scripts.OnClick(mounts.showPaid)
+    eq(KronikaAzerothPreferences.showPaidMounts, false)
+    eq(KronikaAzerothPreferences.showPaidCompanions, savedCompanionPaid)
+    mounts.search:SetText("18788"); mounts.search.scripts.OnTextChanged(mounts.search, true)
+    local row = mounts.rows[1]
+    eq(row.entry.id, 97)
+    eq(row.entry.spell, 23241)
+    row.scripts.OnClick(row)
+    eq(ui.questCard.TitleText.text, "Swift Blue Raptor")
+    assert(ui.questCard.copyText:find("Raptor Riding", 1, true))
+    assert(ui.questCard.copyText:find("Journeyman Riding", 1, true))
+    assert(ui.questCard.actions[1].text:find("55.2, 75.6", 1, true))
+    local preview = ui.questCard.collectionPreview
+    eq(preview.model.displayID, 10191)
+    preview.model.scripts.OnModelLoaded(preview.model)
+    eq(preview.icon.shown, false)
+    eq(preview.hint.shown, true)
+
+    records[97][3] = true
+    event("NEW_MOUNT_ADDED", 97)
+    eq(row.entry.status, "owned")
+    assert(ui.questCard.meta.text:find("Zebrany", 1, true))
+    assert(ui.questCard.copyText:find(summonReason, 1, true))
+    summonReason = nil
+    row.scripts.OnClick(row)
+    assert(ui.questCard.copyText:find(KH.Locale.Text("mounts.unusable"), 1, true))
+    canSummon = true
+    row.scripts.OnClick(row)
+    assert(ui.questCard.copyText:find(KH.Locale.Text("mounts.usable"), 1, true))
+    canSummon = nil
+    row.scripts.OnClick(row)
+    assert(not ui.questCard.copyText:find(KH.Locale.Text("mounts.usability"), 1, true))
+    mounts.missing:SetChecked(true); mounts.missing.scripts.OnClick(mounts.missing)
+    eq(row.shown, false)
+    eq(KronikaAzerothPreferences.onlyMissingMounts, true)
+    mounts.missing:SetChecked(false); mounts.missing.scripts.OnClick(mounts.missing)
+    mounts.search:SetText("palomino"); mounts.search.scripts.OnTextChanged(mounts.search, true)
+    eq(row.shown, false)
+    mounts.scopeTabs[2].scripts.OnClick()
+    eq(row.entry.status, "owned")
+    assert(row.status.text:find("Przymierze", 1, true))
+    assert(row.status.text:find("Zebrany na koncie", 1, true))
+    eq(mounts.scopeTabs[2].selected.shown, true)
+    ui.ShowView("companions")
+    eq(ui.collections.companions.scopeTabs[2].selected.shown, true)
+    ui.collections.companions.scopeTabs[1].scripts.OnClick()
+    ui.ShowView("mounts")
+    eq(row.shown, false)
+    eq(mounts.scopeTabs[1].selected.shown, true)
+    mounts.search:SetText("")
+    KronikaAzerothPreferences.collectionAccountWide = savedScope
+    UnitFactionGroup, UnitClass, C_MountJournal = savedFaction, savedClass, savedJournal
+    KronikaAzerothPreferences.showPaidMounts = savedPaid
+    KronikaAzerothPreferences.onlyMissingMounts = savedMountMissing
     ui.ShowView(savedView)
 end)
 
@@ -1426,7 +1569,7 @@ test("pet cards switch species cameras and fall back when a scene has no pet act
     end
     local ui = KH.UI
     ui.OpenCompanion(KH.Companions.List(true, false, "5094")[1])
-    local preview = ui.questCard.companionPreview
+    local preview = ui.questCard.collectionPreview
     local scene = preview.scene
     eq(scene.camera, 1272)
     eq(scene.display, 361)
@@ -1473,14 +1616,16 @@ test("main tabs share their expanded height, pager position and list typography"
     ui.ShowView("overall");eq(ui.zonePanel.shown,false);eq(ui.overallPanel.shown,true)
     local height, pager = ui.frame.height, bounds(ui.overviewPrev, ui.frame)
     eq(height,786);eq(KH.settings.expanded,true);eq(ui.details.shown,false)
-    local panels = {{"quests", ui.questPrev}, {"books", ui.bookPrev}, {"companions", ui.petPrev}, {"zone", ui.prev}}
+    local panels = {{"quests", ui.questPrev}, {"books", ui.bookPrev}, {"companions", ui.collections.companions.prev},
+        {"mounts", ui.collections.mounts.prev}, {"zone", ui.prev}}
     for _, pair in ipairs(panels) do
         ui.ShowView(pair[1]);eq(ui.frame.height,height)
         local position = bounds(pair[2], ui.frame)
         eq(position.y, pager.y);eq(position.x, pager.x)
     end
     local lists = {{ui.rows, "state", ui.prev}, {ui.overviewRows, "count", ui.overviewPrev},
-        {ui.questRows, "state", ui.questPrev}, {ui.bookRows, "status", ui.bookPrev}, {ui.petRows, "status", ui.petPrev}}
+        {ui.questRows, "state", ui.questPrev}, {ui.bookRows, "status", ui.bookPrev}, {ui.collections.companions.rows, "status", ui.collections.companions.prev},
+        {ui.collections.mounts.rows, "status", ui.collections.mounts.prev}}
     local fontPath, titleSize, titleFlags = ui.overviewRows[1].name:GetFont()
     local _, detailSize, detailFlags = ui.overviewRows[1].count:GetFont()
     eq(titleSize, 10);eq(detailSize, 11)
@@ -1549,7 +1694,7 @@ test("current zone shortcut switches from another panel and restores automatic t
     KH.Refresh()
 end)
 
-test("header shortcut, five tabs, and book controls fit without overlap", function()
+test("header shortcut, collection tabs, and book controls fit without overlap", function()
     local ui = KH.UI
     local oldView = KH.settings.view
     ui.ShowView("books")
@@ -1593,11 +1738,12 @@ test("full navigation and filter captions fit in English and Polish", function()
         local instance, login = freshSession({})
         login("PLAYER_LOGIN")
         local ui = instance.UI
-        for _, group in ipairs({ui.viewTabs, ui.overviewTabs, ui.tabs, ui.questTabs, ui.bookMapTabs, ui.bookTabs}) do
+        for _, group in ipairs({ui.viewTabs, ui.overviewTabs, ui.tabs, ui.questTabs, ui.bookMapTabs, ui.bookTabs,
+            ui.collections.mounts.scopeTabs, ui.collections.companions.scopeTabs}) do
             local edge = 0
             for _, tab in ipairs(group) do
                 local rect = bounds(tab, ui.frame)
-                local textWidth = tab.width - (tab.icon and 28 or 0)
+                local textWidth = bounds(tab.caption, ui.frame).w
                 assert(textWidth >= tab.caption:GetUnboundedStringWidth(), locale .. ": " .. tab.caption.text)
                 assert(rect.x >= edge)
                 edge = rect.x + rect.w
@@ -1653,12 +1799,18 @@ test("global quest list sorts confirmed gaps by level and filters quests that ca
     eq(ui.viewTabs[3].selected.shown,true);eq(ui.questPages.text,"1–12 z 16")
     local function id(index) return ui.questRows[index].quest.id end
     eq(id(1),304);eq(id(2),303);eq(id(3),301);eq(id(4),302);eq(id(5),309)
+    local readyColor, availableColor = ui.questRows[1].icon.vertexColor, ui.questRows[4].icon.vertexColor
+    assert(readyColor[2] > readyColor[1])
+    assert(availableColor[1] > availableColor[2])
     assert(ui.questRows[4].state.text:find("Durotar",1,true))
     ui.questNext.scripts.OnClick();eq(ui.questPages.text,"13–16 z 16");eq(id(4),305)
     assert(ui.questRows[4].name.text:find("[?]", 1, true))
     ui.questTabs[2].scripts.OnClick()
-    eq(ui.questPage,1);eq(ui.questPages.text,"1–1 z 1");eq(id(1),304)
+    eq(ui.questPage,1);eq(ui.questPages.text,"1–12 z 15")
+    eq(id(1),304);eq(id(2),303);eq(id(3),302)
     ui.questTabs[3].scripts.OnClick()
+    eq(ui.questPage,1);eq(ui.questPages.text,"1–1 z 1");eq(id(1),304)
+    ui.questTabs[4].scripts.OnClick()
     eq(ui.questPage,1);eq(ui.questPages.text,"1–12 z 13")
     eq(id(1),302);eq(id(2),309)
     ui.questSearch:SetText("Durotar");ui.questSearch.scripts.OnTextChanged(ui.questSearch,true)
@@ -2169,6 +2321,57 @@ test("world map pins follow missing books, ignore disputed coordinates and respe
     isolated.Books.RefreshMap()
     eq(#added, 0)
 
+    local savedSettings = KronikaHordySettings
+    local savedItems, savedCompleted = C_Item, C_QuestLog.IsQuestFlaggedCompleted
+    local pickupCount = 0
+    C_Item = {GetItemCount = function(id, includesBank)
+        eq(includesBank, true)
+        return id == 220346 and pickupCount or 0
+    end}
+    C_QuestLog.IsQuestFlaggedCompleted = function() return false end
+    mapID = 1446
+    local instance, send = freshSession({})
+    send("PLAYER_LOGIN")
+
+    local function hasTidesagesPin()
+        for _, marker in ipairs(added) do
+            if marker.book.item == 220346 then return true end
+        end
+        return false
+    end
+    eq(hasTidesagesPin(), true)
+    local book
+    for _, entry in ipairs(instance.LibraryData.books) do
+        if entry.item == 220346 then book = entry; break end
+    end
+    instance.UI.OpenBook(book)
+    local card, scroll = instance.UI.questCard, instance.UI.questCard.scroll
+    local offset = 60
+    scroll.GetVerticalScroll = function() return offset end
+    scroll.GetVerticalScrollRange = function() return 100 end
+    scroll.SetVerticalScroll = function(_, value) offset = value end
+
+    local originalPins, originalCard = added, card.refreshLibrary
+    send("BAG_UPDATE_DELAYED")
+    eq(added, originalPins); eq(card.refreshLibrary, originalCard); eq(offset, 60)
+
+    pickupCount = 1
+    send("BAG_UPDATE_DELAYED")
+    eq(hasTidesagesPin(), false)
+    eq(card.meta.text, instance.Locale.Text("books.status.held"))
+    eq(offset, 60)
+
+    pickupCount = 0
+    send("QUEST_TURNED_IN", book.quest)
+    eq(hasTidesagesPin(), false)
+    eq(card.meta.text, instance.Locale.Text("books.status.delivered"))
+    eq(offset, 60)
+    instance.UI.bookMapTabs[3].scripts.OnClick()
+    eq(hasTidesagesPin(), true)
+    drain()
+    KronikaHordySettings = savedSettings
+    C_Item, C_QuestLog.IsQuestFlaggedCompleted = savedItems, savedCompleted
+
     WorldMapFrame, MapCanvasPinMixin, MapCanvasDataProviderMixin = nil, nil, nil
     C_Map.GetMapRectOnMap = oldMapRect
     CreateFromMixins, ForeverCompletionistInitializeLibraryBookPin = oldCreateMixin, oldInitializer
@@ -2263,7 +2466,7 @@ test("library minimap markers follow movement, rotation, zoom and book progress"
     eq(pins[2].book.item, 2)
     eq(pins[2].Icon.desaturated, true)
     eq(pins[2].shown, true)
-    states[1] = "delivered"
+    states[1] = "held"
     isolated.settings.bookMapMode = "missing"
     isolated.Books.RefreshMap()
     eq(pins[1].book.item, 4)
@@ -2309,6 +2512,50 @@ test("Lost for Words keeps trail and objective pins separate in both languages",
     end
     TomTom, data[id] = nil, nil
     KH.Locale.Set(originalLocale)
+    card:Hide()
+end)
+
+test("Tooga’s escort and Oasis cards show the pond in both languages", function()
+    local savedNPC, savedTomTom, locale = qdb.QueryNPCSingle, TomTom, KH.Locale.Current()
+    local escort, bonus = 1560, 97540
+    data[escort] = {name = "Tooga's Quest", zoneOrSort = 440, startedBy = {{5955}}, finishedBy = {{6015}}}
+    data[bonus] = {name = "Oasis", zoneOrSort = 440, startedBy = {{5955}}, finishedBy = {{5955}}}
+    qdb.QueryNPCSingle = function(id, key)
+        if key == "name" then return id == 5955 and "Tooga" or "Torta" end
+        if key == "spawns" then return {[440] = id == 5955 and {{29.5, 60.5}} or {{66.6, 25.6}}} end
+    end
+    local recorded
+    TomTom = {AddWaypoint = function(_, map, x, y)
+        recorded = {map, x, y}
+        return {}
+    end}
+
+    local expedition, oasis = KH.Adapter.CardQuest(escort), KH.Adapter.CardQuest(bonus)
+    eq(KH.Adapter.Details(expedition).waypoints.finish[1].x, 66.6)
+    assert(KH.Adapter.QuestStart(oasis)[1]:find("41.2, 54.3", 1, true))
+    local card = KH.UI.questCard
+    for _, language in ipairs({"plPL", "enUS"}) do
+        KH.Locale.Set(language)
+        for _, quest in ipairs({expedition, oasis}) do
+            KH.UI.QuestDetails(quest)
+            assert(card.copyText:find("Dunemaul Compound", 1, true))
+            assert(card.copyText:find("41.2, 54.3", 1, true))
+            recorded = nil
+            for _, control in ipairs(card.actions) do
+                local label = quest.id == escort and KH.Locale.Text("map.escort_stop") or "41.2, 54.3"
+                if control.shown and control.text:find(label, 1, true) then
+                    control.scripts.OnClick(control)
+                    break
+                end
+            end
+            assert(recorded and recorded[1] == 1446)
+            assert(math.abs(recorded[2] - .412) < .000001 and math.abs(recorded[3] - .543) < .000001)
+        end
+    end
+
+    qdb.QueryNPCSingle, TomTom = savedNPC, savedTomTom
+    data[escort], data[bonus] = nil, nil
+    KH.Locale.Set(locale)
     card:Hide()
 end)
 
@@ -2722,7 +2969,7 @@ test("first run offers languages without Questie and saves a shared selection", 
     local instance, send = freshSession(nil)
     send("PLAYER_LOGIN")
     eq(instance.Locale.Current(), "enUS")
-    eq(instance.settings.bookMapMode, "all")
+    eq(instance.settings.bookMapMode, "missing")
     eq(instance.UI.viewTabs[2].caption.text, "Progress")
     assert(instance.UI.zoneError:find("Enable Questie and QuestieDB", 1, true))
     eq(instance.UI.questCard.TitleText.text, "Language")
@@ -2734,10 +2981,16 @@ test("first run offers languages without Questie and saves a shared selection", 
     drain()
 end)
 
-test("upgrading shows all book markers and preserves the selected mode on next login", function()
+test("book map defaults to missing on upgrade and saves explicit choices", function()
     local savedSettings, savedInitializer = KronikaHordySettings, ForeverCompletionistInitializeLibraryBookPin
-    local config = {view = "books"}
+    local config = {view = "books", bookMapMode = "all"}
     local instance, login = freshSession(config)
+    login("PLAYER_LOGIN")
+    eq(config.bookMapMode, "missing")
+    eq(instance.UI.bookMapTabs[2].selected:IsShown(), true)
+
+    instance.UI.bookMapTabs[3].scripts.OnClick()
+    instance, login = freshSession(config)
     login("PLAYER_LOGIN")
     eq(config.bookMapMode, "all")
     eq(instance.UI.bookMapTabs[3].selected:IsShown(), true)
@@ -2756,6 +3009,33 @@ test("upgrading shows all book markers and preserves the selected mode on next l
     eq(instance.UI.bookMapTabs[2].selected:IsShown(), true)
     drain()
     KronikaHordySettings, ForeverCompletionistInitializeLibraryBookPin = savedSettings, savedInitializer
+end)
+
+test("only missing is saved independently for mounts and pets", function()
+    local savedSettings, savedPrefs = KronikaHordySettings, KronikaAzerothPreferences
+    KronikaAzerothPreferences = {locale = "plPL"}
+    local settings = {view = "companions"}
+    local instance, send = freshSession(settings)
+    send("PLAYER_LOGIN")
+    local pets, mounts = instance.UI.collections.companions, instance.UI.collections.mounts
+    eq(pets.missing:GetChecked(), false)
+    pets.missing:SetChecked(true); pets.missing.scripts.OnClick(pets.missing)
+    instance.UI.ShowView("mounts")
+    eq(mounts.missing:GetChecked(), false)
+
+    instance, send = freshSession(settings)
+    send("PLAYER_LOGIN")
+    mounts = instance.UI.collections.mounts
+    eq(mounts.missing:GetChecked(), false)
+    mounts.missing:SetChecked(true); mounts.missing.scripts.OnClick(mounts.missing)
+    instance.UI.ShowView("companions")
+    pets = instance.UI.collections.companions
+    eq(pets.missing:GetChecked(), true)
+    pets.missing:SetChecked(false); pets.missing.scripts.OnClick(pets.missing)
+    instance.UI.ShowView("mounts")
+    eq(mounts.missing:GetChecked(), true)
+    drain()
+    KronikaHordySettings, KronikaAzerothPreferences = savedSettings, savedPrefs
 end)
 
 test("Ultra is unchecked on first open, and saving the default skips later prompts", function()

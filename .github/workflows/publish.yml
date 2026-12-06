@@ -78,11 +78,22 @@ jobs:
           archive="$(tr -cd '[:alnum:]' <<< "$title")-$version.zip"
           python addon/build_locales.py --check --package "dist/$archive"
           unzip -tq "dist/$archive"
+          awk -v heading="## $version" '
+            { sub(/\r$/, "") }
+            /^## / { in_release = $0 == heading; if (in_release) matches++ }
+            in_release { print; if ($0 !~ /^#/ && $0 ~ /[^[:space:]]/) has_notes = 1 }
+            END { exit !(matches == 1 && has_notes) }
+          ' CHANGELOG.md > dist/release-notes.md || {
+            echo "::error::Expected one non-empty CHANGELOG.md section for $version"
+            exit 1
+          }
           printf 'version=%s\nrelease-type=%s\ntag=%s\ntitle=%s\narchive=%s\n' "$version" "$release_type" "$tag" "$title" "$archive" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: ${{ steps.package.outputs.archive }}
-          path: dist/${{ steps.package.outputs.archive }}
+          path: |
+            dist/${{ steps.package.outputs.archive }}
+            dist/release-notes.md
           if-no-files-found: error
           compression-level: 0
 
@@ -118,15 +129,15 @@ jobs:
               flags+=(--prerelease)
             fi
             gh release create "$TAG" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --title "$ADDON_TITLE $VERSION" --generate-notes "${flags[@]}"
+              --verify-tag --title "$ADDON_TITLE $VERSION" --notes-file release-notes.md "${flags[@]}"
           fi
 
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets,body > release.json
           if ! jq -e --arg archive "$ARCHIVE" 'any(.assets[]; .name == $archive)' release.json >/dev/null; then
             gh release upload "$TAG" "$ARCHIVE" --repo "$GITHUB_REPOSITORY"
           fi
-          jq -r '.body // ""' release.json > changelog.md
-          if grep -Eq '^\[CurseForge file\]\(https://www\.curseforge\.com/wow/addons/azeroth-quest-completionist/files/[0-9]+\)$' changelog.md; then
+          jq -r '.body // ""' release.json > published-notes.md
+          if grep -Eq '^\[CurseForge file\]\(https://www\.curseforge\.com/wow/addons/azeroth-quest-completionist/files/[0-9]+\)$' published-notes.md; then
             echo 'already-uploaded=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Upload beta or release to CurseForge
@@ -141,7 +152,7 @@ jobs:
           fi
 
           jq -n --arg name "$ADDON_TITLE $VERSION" \
-            --arg type "$RELEASE_TYPE" --rawfile notes changelog.md '{
+            --arg type "$RELEASE_TYPE" --rawfile notes release-notes.md '{
               displayName: $name,
               releaseType: $type,
               changelog: $notes,
@@ -170,6 +181,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FILE_ID: ${{ steps.curseforge.outputs.file-id }}
         run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > changelog.md
-          printf '\n[CurseForge file](https://www.curseforge.com/wow/addons/azeroth-quest-completionist/files/%s)\n' "$FILE_ID" >> changelog.md
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file changelog.md
+          printf '\n[CurseForge file](https://www.curseforge.com/wow/addons/azeroth-quest-completionist/files/%s)\n' "$FILE_ID" >> release-notes.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md

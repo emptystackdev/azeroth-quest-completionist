@@ -1,5 +1,39 @@
 # Forever Completionist
 
+## 0.17.0-beta.1
+
+### English
+
+- Added **Mounts**. Open it from the main menu or with `/fc mounts` to track your Mount Journal and explore how to get 82 documented mounts in WoW: Forever.
+- Mount cards show riding and acquisition requirements where known. Drag to rotate the model, scroll to zoom, and use **Map** when the card has a verified location.
+- **Mounts** and **Pets** share a **My faction / Whole account** switch. The progress bar follows the selected scope. The account view shows both factions, counts shared collectibles once, and includes class mounts from other classes.
+- Collection rows distinguish the acquisition faction from account ownership. Tradable companion pets stay available across factions, including Sprite Darter Hatchling and Excitable Slime. The Prairie Chicken quest is listed under Alliance.
+- Each collection has its own paid and missing filters. Unconfirmed sources remain searchable in the full list and do not increase the target unless the collectible is already owned.
+- The quest list uses green question marks for quests ready to turn in. Available quests keep their gold exclamation marks.
+- Book pins show missing books by default. Picking up a book removes its pins as soon as it reaches your bags.
+- The main window title adjusts its height to the font at the current UI scale.
+- **Only missing** is saved separately for mounts and companion pets.
+- **Do now** in **Missing** combines quests you can pick up, continue or turn in.
+- Collected mount cards show whether the current character can summon the mount and any reason reported by the game.
+- Loot and bank updates refresh book pins only when book progress changes. The open book card keeps its scroll position.
+- Tooga’s Quest and Oasis include a waypoint to the pond and explain when to pick up and turn in the escort bonus.
+
+### Polski
+
+- Dodano zakładkę **Mounty**. Otwórz ją z menu lub komendą `/fc mounts`, żeby sprawdzić kolekcję z dziennika gry i sposoby zdobycia 82 opisanych wierzchowców w WoW: Forever.
+- Karty mountów pokazują znane wymagania zdobycia i jazdy. Przeciągnij model, by go obrócić, i użyj kółka, by zmienić przybliżenie. Przycisk **Mapa** pojawia się przy potwierdzonych współrzędnych.
+- **Mounty** i **Pety** mają wspólny przełącznik **Moja frakcja / Całe konto**. Pasek postępu uwzględnia wybrany widok. W widoku konta widać obie frakcje i mounty innych klas, a wspólne pozycje liczą się raz.
+- Lista pokazuje osobno frakcję zdobycia i status **Zebrany na koncie**. Kompaniony dostępne w handlu, m.in. Sprite Darter Hatchling i Excitable Slime, widać po obu stronach. Zadanie na Prairie Chicken jest przypisane do Przymierza.
+- Każda kolekcja ma własne filtry płatnych i brakujących pozycji. Niepotwierdzone źródła można wyszukać na pełnej liście, a do licznika wchodzą tylko już zebrane pozycje.
+- Na liście questów zielony znak zapytania oznacza zadanie do oddania, a złoty wykrzyknik oznacza zadanie do wzięcia.
+- Mapa domyślnie pokazuje brakujące książki. Pinezki znikają, gdy książka trafi do plecaka.
+- Wysokość tytułu głównego okna dopasowuje się do czcionki przy obecnej skali interfejsu.
+- Filtr **Tylko brakujące** zapisuje się osobno dla mountów i petów.
+- W **Zaległych** filtr **Do zrobienia teraz** łączy questy do wzięcia, w dzienniku i do oddania.
+- Karta zebranego mounta pokazuje, czy bieżąca postać może go przywołać, i podaje powód, jeśli zwraca go gra.
+- Zmiana zawartości toreb lub banku odświeża pinezki tylko wtedy, gdy zmienił się stan książek. Otwarta karta zachowuje pozycję przewijania.
+- Karty Tooga’s Quest i Oasis pokazują staw na mapie i wyjaśniają, kiedy wziąć i oddać bonus podczas eskorty.
+
 ## 0.16.0-beta.1
 
 ### English

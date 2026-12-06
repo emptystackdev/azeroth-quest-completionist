@@ -10,7 +10,7 @@ Track quests, collect books and pets, and plan dungeon runs in **World of Warcra
 
 ## Install
 
-Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `ForeverCompletionist` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.16.0-beta.1**. See the [addon guide](addon/ForeverCompletionist/README.md) for details.
+Install the WoW: Forever versions of **Questie** and **QuestieDB**. Install the `ForeverCompletionist` addon folder in `World of Warcraft/_forever_/Interface/AddOns`. The current development version is **0.17.0-beta.1**. See the [addon guide](addon/ForeverCompletionist/README.md) for details.
 
 Upgrading from the old addon folder? See [moving or resetting settings](addon/ForeverCompletionist/README.md#moving-or-resetting-settings).
 
@@ -18,9 +18,15 @@ The map icon in the header jumps to your current zone from any view. The **Progr
 
 ## Library books
 
-Open **Books** or **`/fc books`** for the Forever library catalog. Search by title or item ID and filter the results to missing books or your current zone. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. Use **Map icons** to show missing books or all known locations on the world map and minimap. Minimap icons appear when you are close to a book and follow the current zoom and rotation. Clicking an icon opens the book card. TomTom is optional. The disputed Feralas location is labelled on its card.
+Open **Books** or **`/fc books`** for the Forever library catalog. Search by title or item ID and filter the results to missing books or your current zone. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. The world map and minimap show missing books by default and remove a book's pins when you pick it up. Use **Map icons** to show all known locations or hide the icons. Minimap icons appear when you are close to a book and follow the current zoom and rotation. Clicking an icon opens the book card. TomTom is optional. The disputed Feralas location is labelled on its card.
 
 The catalog adapts location data from [Librarian Books Forever](https://www.curseforge.com/wow/addons/librarian-forever/files/9944606) by Nacho Roca. The package includes its [MIT notice](addon/ForeverCompletionist/Licenses/Librarian-MIT.txt).
+
+## Collection scope
+
+**My faction** shows shared entries and sources accessible to the current faction and class. **Whole account** includes both factions and other classes. The selected scope applies to the Pets and Mounts lists and their progress bars. Each collectible counts once within that scope. Cards display faction, account ownership and any known riding requirements separately.
+
+A faction-specific pet quest is assigned to its documented faction. Pets with a tradable teaching item stay available in both views, even if a vendor or quest giver serves only one side. [Forever companion sources](https://www.wowhead.com/forever/guide/lotr-a-collectors-guide-to-wow-forever-34946)
 
 ## Companion pets
 
@@ -29,6 +35,14 @@ Open **Pets** or **`/fc pets`** to browse companions in WoW: Forever. The list r
 Clear **Show paid pets** to remove pets tied to a paid pack, collector’s edition, special subscription or paid zone access from the list and collection counter. Pets you can buy with in-game gold stay in the list. Both this setting and **Hide completed** are remembered across characters.
 
 Species data comes from [Forever’s BattlePetSpecies table](https://wago.tools/db2/BattlePetSpecies/csv?build=1.60.1.71309) and names are cross-checked against [Forever Codex](https://forever-codex.com/collections/pets/). Acquisition notes use [Forever item and companion records](https://www.wowhead.com/forever/guide/collections/pets-locations-sources), [live vendor observations](https://wowfah.com/items/miscellaneous/pet) from Efficient Games (CC BY 4.0), [Blizzard’s edition details](https://worldofwarcraft.blizzard.com/en-us/forever/) and its [subscription reward announcement](https://worldofwarcraft.blizzard.com/en-gb/news/24310658/unlock-a-year-of-world-of-warcraft-and-get-bonus-treasures).
+
+## Mounts
+
+Open **Mounts** or **`/fc mounts`** to browse the Forever Mount Journal with acquisition notes in English or Polish. Search by name, source, Mount ID, spell ID or teaching item. Turn on **Only missing** for uncollected mounts with a documented source. Clear **Show paid mounts** to hide store mounts and mounts that require access to a paid zone. This preference is independent of the pet filter.
+
+Mount cards show a rotatable model and a **Map** action for verified locations. The target includes mounts with a documented source and mounts already learned in the selected scope. The catalog labels journal entries with unconfirmed sources separately. Those entries count toward the target only if already collected.
+
+Mount IDs use the [Forever client Mount DB2](https://wago.tools/db2/Mount/csv?build=1.60.1.71309). Acquisition notes were checked against [Forever mount records](https://www.wowhead.com/forever/guide/collections/mounts-locations-appearances), [riding trainers and vendors](https://www.wowhead.com/forever/guide/unlocking-riding-skill-mounts), [Forever vendor observations](https://forever.wowfun.fyi/en/mounts/), and [Blizzard’s edition details](https://worldofwarcraft.blizzard.com/en-us/forever/).
 
 ## Report a bug
 
