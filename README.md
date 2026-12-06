@@ -30,6 +30,14 @@ Clear **Show paid pets** to remove pets tied to a paid pack, collector’s editi
 
 Species data comes from [Forever’s BattlePetSpecies table](https://wago.tools/db2/BattlePetSpecies/csv?build=1.60.1.71309) and names are cross-checked against [Forever Codex](https://forever-codex.com/collections/pets/). Acquisition notes use [Forever item and companion records](https://www.wowhead.com/forever/guide/collections/pets-locations-sources), [live vendor observations](https://wowfah.com/items/miscellaneous/pet) from Efficient Games (CC BY 4.0), [Blizzard’s edition details](https://worldofwarcraft.blizzard.com/en-us/forever/) and its [subscription reward announcement](https://worldofwarcraft.blizzard.com/en-gb/news/24310658/unlock-a-year-of-world-of-warcraft-and-get-bonus-treasures).
 
+## Mounts
+
+Open **Mounts** or **`/fc mounts`** to browse the Forever Mount Journal with acquisition notes in English or Polish. Search by name, source, Mount ID, spell ID or teaching item. Turn on **Only missing** for uncollected mounts with a documented source. Clear **Show paid mounts** to hide store mounts and mounts that require access to a paid zone. This preference is independent of the pet filter.
+
+Mount cards show a rotatable model and a **Map** action for verified locations. The target includes documented mounts available to the current faction and class, plus mounts the journal already shows as collected. The catalog labels journal entries with unconfirmed sources separately. Those entries count toward the target only if already collected.
+
+Mount IDs use the [Forever client Mount DB2](https://wago.tools/db2/Mount/csv?build=1.60.1.71309). Acquisition notes were checked against [Forever mount records](https://www.wowhead.com/forever/guide/collections/mounts-locations-appearances), [riding trainers and vendors](https://www.wowhead.com/forever/guide/unlocking-riding-skill-mounts), [Forever vendor observations](https://forever.wowfun.fyi/en/mounts/), and [Blizzard’s edition details](https://worldofwarcraft.blizzard.com/en-us/forever/).
+
 ## Report a bug
 
 Open a quest card and click **Report a bug** / **Zgłoś błąd**. Copy the report, open the GitHub form at the address shown, and describe what you saw and what you expected. You can write in English or Polish. [Open the quest report form](https://github.com/emptystackdev/forever-completionist/issues/new?template=quest-report.yml)

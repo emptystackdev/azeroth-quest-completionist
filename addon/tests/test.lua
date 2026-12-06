@@ -645,6 +645,8 @@ assert(loadfile(ADDON_PATH.."Books.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."BookMap.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."CompanionData.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."Companions.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."MountData.lua"))("ForeverCompletionist",KH)
+assert(loadfile(ADDON_PATH.."Mounts.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."DungeonRunStages.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."DungeonGuide.lua"))("ForeverCompletionist",KH)
 assert(loadfile(ADDON_PATH.."QuestProgress.lua"))("ForeverCompletionist",KH)
@@ -1318,27 +1320,28 @@ test("pet slash command, saved purchase filter, pet cards, and journal events wo
     local savedJournal, savedView = C_PetJournal, KH.settings.view
     local savedPref = KronikaAzerothPreferences.showPaidCompanions
     local ui, found = KH.UI, false
+    local pets = ui.collections.companions
     C_PetJournal = {
         GetOwnedPetIDs = function() return found and {"pup"} or {} end,
         GetPetInfoTableByPetID = function() return {speciesID = 5121, name = "Prairie Wolf Pup"} end,
     }
     addonSlash("pets")
-    eq(KH.settings.view, "companions"); eq(ui.petPanel.shown, true)
-    eq(ui.petProgress.text, "Postęp kolekcji 0 / 79")
-    assert(ui.petSourceCount.text:find("Katalog 117", 1, true))
-    ui.petShowPaid:SetChecked(false)
-    ui.petShowPaid.scripts.OnClick(ui.petShowPaid)
-    eq(ui.petProgress.text, "Postęp kolekcji 0 / 73")
+    eq(KH.settings.view, "companions"); eq(pets.panel.shown, true)
+    eq(pets.progress.text, "Postęp kolekcji 0 / 79")
+    assert(pets.sourceCount.text:find("Katalog 117", 1, true))
+    pets.showPaid:SetChecked(false)
+    pets.showPaid.scripts.OnClick(pets.showPaid)
+    eq(pets.progress.text, "Postęp kolekcji 0 / 73")
     eq(KronikaAzerothPreferences.showPaidCompanions, false)
-    ui.petSearch:SetText("277508"); ui.petSearch.scripts.OnTextChanged(ui.petSearch, true)
-    eq(ui.petRows[1].entry.id, 5121)
-    eq(ui.petRows[1].icon.texture, ui.rows[1].icon.texture)
-    eq(ui.petRows[1].icon.uv[1], 98 / 128)
-    ui.petRows[1].scripts.OnClick(ui.petRows[1])
+    pets.search:SetText("277508"); pets.search.scripts.OnTextChanged(pets.search, true)
+    eq(pets.rows[1].entry.id, 5121)
+    eq(pets.rows[1].icon.texture, ui.rows[1].icon.texture)
+    eq(pets.rows[1].icon.uv[1], 98 / 128)
+    pets.rows[1].scripts.OnClick(pets.rows[1])
     eq(ui.questCard.TitleText.text, "Prairie Wolf Pup")
     assert(ui.questCard.copyText:find("Mayhoa Skyhoof", 1, true))
     assert(ui.questCard.actions[1].text:find("64.9, 38.6", 1, true))
-    local preview = ui.questCard.companionPreview
+    local preview = ui.questCard.collectionPreview
     eq(preview.model.creatureID, KH.CompanionData[5121].creature)
     eq(preview.icon.shown, true)
     assert(bounds(preview, ui.questCard).y + preview.height < bounds(ui.questCard.sections[1].title, ui.questCard).y)
@@ -1360,15 +1363,99 @@ test("pet slash command, saved purchase filter, pet cards, and journal events wo
     GetCursorPosition = priorCursor
     found = true
     event("PET_JOURNAL_LIST_UPDATE")
-    eq(ui.petProgress.text, "Postęp kolekcji 1 / 73")
-    eq(ui.petRows[1].icon.uv[1], 34 / 128)
+    eq(pets.progress.text, "Postęp kolekcji 1 / 73")
+    eq(pets.rows[1].icon.uv[1], 34 / 128)
     assert(ui.questCard.meta.text:find("Zebrany", 1, true))
     ui.OpenBook(KH.LibraryData.books[1])
     eq(preview.shown, false)
     ui.questCard:Hide()
-    ui.petSearch:SetText("")
+    pets.search:SetText("")
     KronikaAzerothPreferences.showPaidCompanions = savedPref
     C_PetJournal = savedJournal
+    ui.ShowView(savedView)
+end)
+
+test("mount catalog follows the journal and separates paid, faction, class and unconfirmed mounts", function()
+    local savedJournal, savedFaction, savedClass = C_MountJournal, UnitFactionGroup, UnitClass
+    local savedPaid = KronikaAzerothPreferences.showPaidMounts
+    local savedCompanionPaid = KronikaAzerothPreferences.showPaidCompanions
+    local ui, savedView = KH.UI, KH.settings.view
+    local mounts = ui.collections.mounts
+    local records = {
+        [97] = {"Swift Blue Raptor", 23241, false},
+        [91] = {"Swift Palomino", 23227, false},
+        [84] = {"Summon Charger", 23214, false},
+        [83] = {"Summon Dreadsteed", 23161, false},
+        [3067] = {"Pack Kodo", 1301636, false},
+        [3111] = {"Cerulean Prideclaw", 1309208, false},
+        [2952] = {"Swift Empyrean Galestrider", 1286011, false},
+        [7001] = {"Unreviewed mount", 55555, false},
+        [7002] = {"[PH] Placeholder", 55556, false},
+        [7003] = {"Owned variant", 55557, true, true},
+        [7004] = {"Unavailable hidden variant", 55558, false, true},
+    }
+    local faction, class = "Horde", "SHAMAN"
+    UnitFactionGroup = function() return faction end
+    UnitClass = function() return class, class end
+    C_MountJournal = nil
+    local rows, counts = KH.Mounts.List(true, true, "")
+    eq(#rows, 0); eq(counts.ready, false)
+    C_MountJournal = {
+        GetMountIDs = function() return {97, 91, 84, 83, 3111, 2952, 7001, 7002, 7003, 7004, 97} end,
+        GetMountInfoByID = function(id)
+            local record = records[id]
+            if record then
+                return record[1], record[2], 132253, nil, nil, 0, nil, nil, nil, record[4], record[3]
+            end
+        end,
+        GetMountInfoExtraByID = function(id)
+            if id == 97 then return 10191, "", "Mount Journal", false, 230, 4 end
+        end,
+    }
+    rows, counts = KH.Mounts.List(true, false, "")
+    eq(#rows, 6); eq(counts.target, 5); eq(counts.owned, 1)
+    eq(counts.ready, true); eq(counts.unknownSource, 2)
+    eq(#KH.Mounts.List(true, true, ""), 4)
+    eq(#KH.Mounts.List(false, true, ""), 2)
+    eq(#KH.Mounts.List(true, false, "PALOMINO"), 0)
+    eq(#KH.Mounts.List(true, false, "dreadsteed"), 0)
+    faction, class = "Alliance", "PALADIN"
+    eq(KH.Mounts.List(true, true, "3067")[1].point.title, "Huey Sunnydale")
+    eq(KH.Mounts.List(true, true, "charger")[1].id, 84)
+    eq(#KH.Mounts.List(true, false, "zjolnir"), 0)
+    faction, class = "Horde", "SHAMAN"
+
+    addonSlash("mounts")
+    eq(KH.settings.view, "mounts"); eq(mounts.panel.shown, true)
+    mounts.showPaid:SetChecked(false); mounts.showPaid.scripts.OnClick(mounts.showPaid)
+    eq(KronikaAzerothPreferences.showPaidMounts, false)
+    eq(KronikaAzerothPreferences.showPaidCompanions, savedCompanionPaid)
+    mounts.search:SetText("18788"); mounts.search.scripts.OnTextChanged(mounts.search, true)
+    local row = mounts.rows[1]
+    eq(row.entry.id, 97)
+    eq(row.entry.spell, 23241)
+    row.scripts.OnClick(row)
+    eq(ui.questCard.TitleText.text, "Swift Blue Raptor")
+    assert(ui.questCard.copyText:find("Raptor Riding", 1, true))
+    assert(ui.questCard.copyText:find("Journeyman Riding", 1, true))
+    assert(ui.questCard.actions[1].text:find("55.2, 75.6", 1, true))
+    local preview = ui.questCard.collectionPreview
+    eq(preview.model.displayID, 10191)
+    preview.model.scripts.OnModelLoaded(preview.model)
+    eq(preview.icon.shown, false)
+    eq(preview.hint.shown, true)
+
+    records[97][3] = true
+    event("NEW_MOUNT_ADDED", 97)
+    eq(row.entry.status, "owned")
+    assert(ui.questCard.meta.text:find("Zebrany", 1, true))
+    mounts.missing:SetChecked(true); mounts.missing.scripts.OnClick(mounts.missing)
+    eq(row.shown, false)
+
+    mounts.onlyMissing = nil
+    mounts.search:SetText("")
+    UnitFactionGroup, UnitClass, C_MountJournal = savedFaction, savedClass, savedJournal
+    KronikaAzerothPreferences.showPaidMounts = savedPaid
     ui.ShowView(savedView)
 end)
 
@@ -1426,7 +1513,7 @@ test("pet cards switch species cameras and fall back when a scene has no pet act
     end
     local ui = KH.UI
     ui.OpenCompanion(KH.Companions.List(true, false, "5094")[1])
-    local preview = ui.questCard.companionPreview
+    local preview = ui.questCard.collectionPreview
     local scene = preview.scene
     eq(scene.camera, 1272)
     eq(scene.display, 361)
@@ -1473,14 +1560,16 @@ test("main tabs share their expanded height, pager position and list typography"
     ui.ShowView("overall");eq(ui.zonePanel.shown,false);eq(ui.overallPanel.shown,true)
     local height, pager = ui.frame.height, bounds(ui.overviewPrev, ui.frame)
     eq(height,786);eq(KH.settings.expanded,true);eq(ui.details.shown,false)
-    local panels = {{"quests", ui.questPrev}, {"books", ui.bookPrev}, {"companions", ui.petPrev}, {"zone", ui.prev}}
+    local panels = {{"quests", ui.questPrev}, {"books", ui.bookPrev}, {"companions", ui.collections.companions.prev},
+        {"mounts", ui.collections.mounts.prev}, {"zone", ui.prev}}
     for _, pair in ipairs(panels) do
         ui.ShowView(pair[1]);eq(ui.frame.height,height)
         local position = bounds(pair[2], ui.frame)
         eq(position.y, pager.y);eq(position.x, pager.x)
     end
     local lists = {{ui.rows, "state", ui.prev}, {ui.overviewRows, "count", ui.overviewPrev},
-        {ui.questRows, "state", ui.questPrev}, {ui.bookRows, "status", ui.bookPrev}, {ui.petRows, "status", ui.petPrev}}
+        {ui.questRows, "state", ui.questPrev}, {ui.bookRows, "status", ui.bookPrev}, {ui.collections.companions.rows, "status", ui.collections.companions.prev},
+        {ui.collections.mounts.rows, "status", ui.collections.mounts.prev}}
     local fontPath, titleSize, titleFlags = ui.overviewRows[1].name:GetFont()
     local _, detailSize, detailFlags = ui.overviewRows[1].count:GetFont()
     eq(titleSize, 10);eq(detailSize, 11)
@@ -1549,7 +1638,7 @@ test("current zone shortcut switches from another panel and restores automatic t
     KH.Refresh()
 end)
 
-test("header shortcut, five tabs, and book controls fit without overlap", function()
+test("header shortcut, collection tabs, and book controls fit without overlap", function()
     local ui = KH.UI
     local oldView = KH.settings.view
     ui.ShowView("books")
@@ -1597,7 +1686,7 @@ test("full navigation and filter captions fit in English and Polish", function()
             local edge = 0
             for _, tab in ipairs(group) do
                 local rect = bounds(tab, ui.frame)
-                local textWidth = tab.width - (tab.icon and 28 or 0)
+                local textWidth = bounds(tab.caption, ui.frame).w
                 assert(textWidth >= tab.caption:GetUnboundedStringWidth(), locale .. ": " .. tab.caption.text)
                 assert(rect.x >= edge)
                 edge = rect.x + rect.w

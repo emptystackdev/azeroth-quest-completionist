@@ -106,7 +106,8 @@ local function init()
     KronikaHordySettings = s
     s.scale = type(s.scale) == "number" and math.max(.6, math.min(1.5, s.scale)) or 1
     s.expanded = s.expanded == true; s.locked = s.locked == true
-    if s.view ~= "overall" and s.view ~= "quests" and s.view ~= "books" and s.view ~= "companions" then s.view = "zone" end
+    if s.view ~= "overall" and s.view ~= "quests" and s.view ~= "books"
+        and s.view ~= "companions" and s.view ~= "mounts" then s.view = "zone" end
     if s.view ~= "zone" then s.expanded = true end
     s.visible = s.visible ~= false
     if s.bookMapMode == nil then s.bookMapMode = "all" end
@@ -164,7 +165,8 @@ SlashCmdList.FOREVERCOMPLETIONIST = function(msg)
     elseif command == "raport" or command == "report" then KH.UI.Report()
     elseif command == "bug" or command == "blad" then KH.UI.OpenBugReport()
     elseif command == "books" or command == "ksiazki" then KH.UI.OpenBooks()
-    elseif command == "pets" or command == "kompaniony" then KH.UI.ShowCompanions()
+    elseif command == "pets" or command == "kompaniony" then KH.UI.ShowCollection("companions")
+    elseif command == "mounts" or command == "wierzchowce" then KH.UI.ShowCollection("mounts")
     elseif command == "language" or command == "jezyk" then KH.UI.OpenLanguage()
     elseif command == "debug" then print(KH.displayName .. " · " .. (KH.lastError or L("command.no_errors")))
     elseif command == "help" or command == "pomoc" then
@@ -173,7 +175,7 @@ SlashCmdList.FOREVERCOMPLETIONIST = function(msg)
         KH.settings.visible = not KH.UI.frame:IsShown()
         KH.UI.frame:SetShown(KH.settings.visible)
         if KH.settings.visible then
-            KH.Refresh(); KH.UI.MaybeOpenCompletionMode(); KH.UI.RenderCompanionList()
+            KH.Refresh(); KH.UI.MaybeOpenCompletionMode(); KH.UI.RenderCollections()
         end
     end
 end
@@ -188,7 +190,12 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "ADDON_LOADED" then
         if started and ... == "Blizzard_WorldMap" then KH.Books.RefreshMap() end
     elseif event == "PET_JOURNAL_LIST_UPDATE" or event == "NEW_PET_ADDED" then
-        if started and KH.settings.visible then KH.UI.RefreshCompanions() end
+        if started and KH.settings.visible then KH.UI.RefreshCollection("companions") end
+    elseif event == "NEW_MOUNT_ADDED" then
+        if started and KH.settings.visible then KH.UI.RefreshCollection("mounts") end
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        if started and KH.settings.visible then KH.UI.RenderCollections() end
+        KH.QueueRefresh()
     elseif event == "BAG_UPDATE_DELAYED" or event == "BANKFRAME_OPENED" then
         if started then refreshLibrary() end
     elseif event == "QUEST_TURNED_IN" then
@@ -208,6 +215,7 @@ eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
 eventFrame:RegisterEvent("PET_JOURNAL_LIST_UPDATE")
 eventFrame:RegisterEvent("NEW_PET_ADDED")
+eventFrame:RegisterEvent("NEW_MOUNT_ADDED")
 eventFrame:RegisterEvent("BANKFRAME_OPENED")
 eventFrame:RegisterEvent("QUEST_TURNED_IN")
 eventFrame:RegisterEvent("QUEST_LOG_UPDATE")
