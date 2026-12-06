@@ -262,7 +262,7 @@ local qdb={DoableStates=reasons,
 }
 local zoneMap={[17]={[1]=true,[2]=true,[3]=true,[4]=true,[5]=true},[14]={[1]=true,[6]=true}}
 local zoneDB={GetZonesWithQuests=function()return zoneMap end,GetAreaIdByName=function()return 17 end,GetParentZoneId=function()return nil end}
-zoneDB.GetUiMapIdByAreaId=function(_,id) return ({[17]=1413,[14]=1411,[8]=1435,[33]=1434,[357]=1444})[id] end
+zoneDB.GetUiMapIdByAreaId=function(_,id) return ({[17]=1413,[14]=1411,[8]=1435,[33]=1434,[357]=1444,[440]=1446})[id] end
 zoneDB.GetRelevantZones=function(map)
     -- Includes a raid, battleground and Forever dungeon to test real category semantics.
     local lookup={[2]={[17]="The Barrens",[14]="Durotar"},[9]={[16911]="The Drowned City",[2717]="Molten Core"},
@@ -2512,6 +2512,50 @@ test("Lost for Words keeps trail and objective pins separate in both languages",
     end
     TomTom, data[id] = nil, nil
     KH.Locale.Set(originalLocale)
+    card:Hide()
+end)
+
+test("Tooga’s escort and Oasis cards show the pond in both languages", function()
+    local savedNPC, savedTomTom, locale = qdb.QueryNPCSingle, TomTom, KH.Locale.Current()
+    local escort, bonus = 1560, 97540
+    data[escort] = {name = "Tooga's Quest", zoneOrSort = 440, startedBy = {{5955}}, finishedBy = {{6015}}}
+    data[bonus] = {name = "Oasis", zoneOrSort = 440, startedBy = {{5955}}, finishedBy = {{5955}}}
+    qdb.QueryNPCSingle = function(id, key)
+        if key == "name" then return id == 5955 and "Tooga" or "Torta" end
+        if key == "spawns" then return {[440] = id == 5955 and {{29.5, 60.5}} or {{66.6, 25.6}}} end
+    end
+    local recorded
+    TomTom = {AddWaypoint = function(_, map, x, y)
+        recorded = {map, x, y}
+        return {}
+    end}
+
+    local expedition, oasis = KH.Adapter.CardQuest(escort), KH.Adapter.CardQuest(bonus)
+    eq(KH.Adapter.Details(expedition).waypoints.finish[1].x, 66.6)
+    assert(KH.Adapter.QuestStart(oasis)[1]:find("41.2, 54.3", 1, true))
+    local card = KH.UI.questCard
+    for _, language in ipairs({"plPL", "enUS"}) do
+        KH.Locale.Set(language)
+        for _, quest in ipairs({expedition, oasis}) do
+            KH.UI.QuestDetails(quest)
+            assert(card.copyText:find("Dunemaul Compound", 1, true))
+            assert(card.copyText:find("41.2, 54.3", 1, true))
+            recorded = nil
+            for _, control in ipairs(card.actions) do
+                local label = quest.id == escort and KH.Locale.Text("map.escort_stop") or "41.2, 54.3"
+                if control.shown and control.text:find(label, 1, true) then
+                    control.scripts.OnClick(control)
+                    break
+                end
+            end
+            assert(recorded and recorded[1] == 1446)
+            assert(math.abs(recorded[2] - .412) < .000001 and math.abs(recorded[3] - .543) < .000001)
+        end
+    end
+
+    qdb.QueryNPCSingle, TomTom = savedNPC, savedTomTom
+    data[escort], data[bonus] = nil, nil
+    KH.Locale.Set(locale)
     card:Hide()
 end)
 

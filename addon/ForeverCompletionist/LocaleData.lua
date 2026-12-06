@@ -32,6 +32,10 @@ KH.LocaleBundles = {
             ["1383"] = {
                 ["tip"] = "Collect the hearts from stealthed Shadow Panthers in Swamp of Sorrows and the fungus from the Mire Lord in the northwest of the swamp. For the Deepstrider Tumor, travel to Desolace and look for the roaming elite Deepstriders. Turn all three ingredients in to Faustin at Beggar’s Haunt in Duskwood.",
             },
+            ["1560"] = {
+                ["description"] = "Tooga went out to find dinner and lost his way in the desert. Torta is waiting near Steamwheedle Port.",
+                ["tip"] = "Before taking Tooga to Torta, stop by the small pond in the Dunemaul Compound ogre camp (Tanaris 41.2, 54.3). Wait for Tooga to enter the water and swim. Accept and turn in the bonus quest Oasis with him on the spot, then continue to Torta.",
+            },
             ["2278"] = {
                 ["tip"] = "After Archaedas, enter the vault. Click the Discs of Norgannon, speak to the Stone Watcher, then return to the discs to collect the miniature. The next hand-in is outside the instance.",
             },
@@ -232,6 +236,10 @@ KH.LocaleBundles = {
             ["97196"] = {
                 ["description"] = "Amnennar uses his orb to watch the Scourge’s agents. Recovering it gives his enemies a chance to find them.",
                 ["tip"] = "Find and click the blue orb beside Amnennar in Razorfen Downs for The Coldbringer’s Eye. Loot Amnennar’s skull separately from the boss for Bring the End.",
+            },
+            ["97540"] = {
+                ["description"] = "Tooga takes a break to cool off and drink before continuing to Torta on the coast.",
+                ["tip"] = "During Tooga’s Quest, guide Tooga to the small pond in Dunemaul Compound (Tanaris 41.2, 54.3). When he starts swimming, speak to him to accept and turn in Oasis on the spot. If you already finished the escort, Forever players report being able to pick up the bonus at the pond during another player’s escort.",
             },
             ["99258"] = {
                 ["tip"] = "Use the Depleted Crystal Heart on an Unstable Mana Rift to summon the Nascent Pylon Protector. Defeat it and return to Historian Biraxas in the temple with the proof.",
@@ -575,6 +583,7 @@ KH.LocaleBundles = {
             ["lore.zones"] = "Zone stories",
             ["map.approach"] = "Mark trail entrance",
             ["map.combat"] = "You can place a waypoint after combat.",
+            ["map.escort_stop"] = "Mark Tooga’s pond",
             ["map.failed"] = "The map could not accept the waypoint.",
             ["map.objective"] = "Mark objective",
             ["map.route_suffix"] = " · route",
@@ -1856,6 +1865,7 @@ KH.LocaleBundles = {
             ["lore.zones"] = "Historie krain",
             ["map.approach"] = "Zaznacz początek ścieżki",
             ["map.combat"] = "Waypoint ustawisz po wyjściu z walki.",
+            ["map.escort_stop"] = "Zaznacz staw Toogi",
             ["map.failed"] = "Mapa nie przyjęła waypointu.",
             ["map.objective"] = "Zaznacz cel",
             ["map.route_suffix"] = " · trasa",

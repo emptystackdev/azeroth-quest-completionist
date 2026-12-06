@@ -299,6 +299,7 @@
     "map.route_suffix": " · trasa",
     "map.short_button": "Mapa ›",
     "map.approach": "Zaznacz początek ścieżki",
+    "map.escort_stop": "Zaznacz staw Toogi",
     "map.objective": "Zaznacz cel",
     "map.waypoint": "Ustaw waypoint",
     "overview.active_count": "W toku: ",

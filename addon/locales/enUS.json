@@ -1,6 +1,14 @@
 {
   "name": "English",
   "quests": {
+    "1560": {
+      "description": "Tooga went out to find dinner and lost his way in the desert. Torta is waiting near Steamwheedle Port.",
+      "tip": "Before taking Tooga to Torta, stop by the small pond in the Dunemaul Compound ogre camp (Tanaris 41.2, 54.3). Wait for Tooga to enter the water and swim. Accept and turn in the bonus quest Oasis with him on the spot, then continue to Torta."
+    },
+    "97540": {
+      "description": "Tooga takes a break to cool off and drink before continuing to Torta on the coast.",
+      "tip": "During Tooga’s Quest, guide Tooga to the small pond in Dunemaul Compound (Tanaris 41.2, 54.3). When he starts swimming, speak to him to accept and turn in Oasis on the spot. If you already finished the escort, Forever players report being able to pick up the bonus at the pond during another player’s escort."
+    },
     "2770": {
       "description": "Wizzle wants a scale from the hydra kept at the Sandfury pool. A party member needs a Mallet of Zul’Farrak to summon her with the gong.",
       "tip": "Before entering, check who in the group has a Mallet of Zul’Farrak. To make one, loot the Sacred Mallet from Qiaga the Keeper at the Altar of Zul and use it at the altar atop Jintha’Alor. Ring the gong beside the dungeon pool, loot Gahz’rilla’s scale, then bring it to Wizzle at the racetrack in Thousand Needles."
@@ -642,6 +650,7 @@
     "map.route_suffix": " · route",
     "map.short_button": "Map ›",
     "map.approach": "Mark trail entrance",
+    "map.escort_stop": "Mark Tooga’s pond",
     "map.objective": "Mark objective",
     "map.waypoint": "Set waypoint",
     "overview.active_count": "In progress: ",

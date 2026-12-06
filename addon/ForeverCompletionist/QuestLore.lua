@@ -2,6 +2,8 @@ local _, KH = ...
 
 -- Original Polish summaries of the Forever quest records. Questie still owns
 -- objectives, availability and location data. Key every entry by quest ID.
+local toogaOasis = {area = 440, x = 41.2, y = 54.3, label = "map.escort_stop", name = "Tooga"}
+
 KH.QuestLore = {
     -- The Nesingwary expedition. The three hunters run parallel trials.
     [583] = {
@@ -1485,6 +1487,8 @@ KH.QuestLore = {
     },
     [1560] = { -- Tooga's Quest
         description = "Tooga wyszedł po obiad i zgubił drogę na pustyni. Torta czeka w pobliżu Steamwheedle Port, a żółw liczy, że odprowadzisz go do miejsca, które rozpoznaje.",
+        tip = "Zanim dojdziesz z Toogą do Torty, zatrzymaj się przy małym stawie w obozie ogrów Dunemaul Compound (Tanaris 41.2, 54.3). Poczekaj, aż Tooga wejdzie do wody i zacznie pływać. Weź i od razu oddaj mu bonusowe Oasis, a potem idź dalej do Torty.",
+        approach = toogaOasis,
     },
     [1690] = { -- Wastewander Justice
         description = "Wastewander przejęli studnie, od których zależy Gadgetzan. Bilgewhizzle nazywa odzyskanie kontroli nad wodą wymierzaniem sprawiedliwości i zaczyna od bandytów patrolujących pustynię.",
@@ -1755,7 +1759,9 @@ KH.QuestLore = {
         source = "https://legacyofwarcraft.com/db/forever/quest/97536.html",
     },
     [97540] = { -- Oasis
-        description = "Oaza pozwala Tooga ugasić pragnienie i na chwilę odetchnąć. Po postoju żółw wciąż potrzebuje przewodnika, żeby wrócić do Torty na wybrzeże.",
+        description = "Przy oazie Tooga może ugasić pragnienie i na chwilę odetchnąć. Po postoju żółw wciąż potrzebuje przewodnika, żeby wrócić do Torty na wybrzeże.",
+        tip = "Podczas Tooga’s Quest doprowadź Toogę nad staw w Dunemaul Compound (Tanaris 41.2, 54.3). Gdy wejdzie do wody i zacznie pływać, zagadaj do niego, przyjmij Oasis i oddaj je na miejscu. Jeśli masz już zaliczoną eskortę, gracze Forever zgłaszają, że bonus można wziąć przy stawie podczas eskorty innego gracza.",
+        endpoints = toogaOasis,
     },
 
     -- Badlands

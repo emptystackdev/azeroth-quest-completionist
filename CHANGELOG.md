@@ -16,6 +16,7 @@
 - **Do now** in **Missing** combines quests you can pick up, continue or turn in.
 - Collected mount cards show whether the current character can summon the mount and any reason reported by the game.
 - Loot and bank updates refresh book pins only when book progress changes. The open book card keeps its scroll position.
+- Tooga’s Quest and Oasis include a waypoint to the pond and explain when to pick up and turn in the escort bonus.
 
 ### Polski
 
@@ -31,6 +32,7 @@
 - W **Zaległych** filtr **Do zrobienia teraz** łączy questy do wzięcia, w dzienniku i do oddania.
 - Karta zebranego mounta pokazuje, czy bieżąca postać może go przywołać, i podaje powód, jeśli zwraca go gra.
 - Zmiana zawartości toreb lub banku odświeża pinezki tylko wtedy, gdy zmienił się stan książek. Otwarta karta zachowuje pozycję przewijania.
+- Karty Tooga’s Quest i Oasis pokazują staw na mapie i wyjaśniają, kiedy wziąć i oddać bonus podczas eskorty.
 
 ## 0.16.0-beta.1
 

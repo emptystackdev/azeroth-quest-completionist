@@ -1462,7 +1462,7 @@ function UI.QuestDetails(q, previous, context)
     local map = approach and adapter.UiMap(approach.area)
     local actions = waypointActions(detail.waypoints.objectives, map and L("map.objective"))
     if map then
-        local label = L("map.approach")
+        local label = L(approach.label or "map.approach")
         local trail = waypointActions({
             {map = map, x = approach.x, y = approach.y, title = label .. " · " .. q.name},
         }, label)

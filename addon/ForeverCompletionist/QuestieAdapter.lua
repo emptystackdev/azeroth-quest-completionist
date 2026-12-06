@@ -639,8 +639,18 @@ local function endpoints(data, area, showSources, points)
     return lines
 end
 
+local function questEndpoints(q, field, showSources, points)
+    local lore = KH.QuestLore and KH.QuestLore[q.id]
+    local spot = lore and lore.endpoints
+    if spot then
+        local spawns = {[spot.area] = {{spot.x, spot.y}}}
+        return {"NPC · " .. spot.name .. locations(spawns, spot.area, points, spot.name)}
+    end
+    return endpoints(query(q.id, field), q.zoneOrSort, showSources, points)
+end
+
 function A.QuestStart(q, showSources)
-    return endpoints(query(q.id, "startedBy"), q.zoneOrSort, showSources)
+    return questEndpoints(q, "startedBy", showSources)
 end
 
 function A.StartsInArea(id, expectedArea)
@@ -886,10 +896,10 @@ function A.Details(q)
     questRelation(followups, L("chain.followups"), query(q.id, "childQuests"), seen)
 
     return {
-        start = endpoints(query(q.id, "startedBy"), q.zoneOrSort, true, waypoints.start),
+        start = questEndpoints(q, "startedBy", true, waypoints.start),
         goals = goals,
         objectives = objectives,
-        finish = endpoints(query(q.id, "finishedBy"), q.zoneOrSort, false, waypoints.finish),
+        finish = questEndpoints(q, "finishedBy", false, waypoints.finish),
         requirements = requirements,
         prerequisites = prerequisites,
         followups = followups,
