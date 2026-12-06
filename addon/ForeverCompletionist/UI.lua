@@ -546,6 +546,7 @@ function UI.Create()
     UI.frame = f
     f:SetSize(WIDTH, COMPACT_HEIGHT); f:SetFrameStrata("MEDIUM"); f:SetClampedToScreen(true)
     f:SetMovable(true); f:EnableMouse(true)
+    f.TitleText:SetHeight(0)
     f.TitleText:SetText(KH.displayName)
     UI.character = label(f, "GameFontDisableSmall", INSET, -50, CONTENT_WIDTH)
     UI.character:SetWordWrap(false); UI.character:SetHeight(14)
@@ -1882,6 +1883,7 @@ function UI.CreateBookList()
     for i, spec in ipairs(bookMapModes) do
         local b = button(panel, L(spec[2]), INSET + 109, -174, CONTENT_WIDTH - 109, function()
             KH.settings.bookMapMode = spec[1]
+            KH.settings.bookMapModeChosen = true
             KH.Books.RefreshMap()
             UI.RenderBookList()
         end, "tab", 12)

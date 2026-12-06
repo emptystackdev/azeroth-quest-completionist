@@ -10,6 +10,8 @@
 - Collection rows distinguish the acquisition faction from account ownership. Tradable companion pets stay available across factions, including Sprite Darter Hatchling and Excitable Slime. The Prairie Chicken quest is listed under Alliance.
 - Each collection has its own paid and missing filters. Unconfirmed sources remain searchable in the full list and do not increase the target unless the collectible is already owned.
 - The quest list uses green question marks for quests ready to turn in. Available quests keep their gold exclamation marks.
+- Book pins show missing books by default. Picking up a book removes its pins as soon as it reaches your bags.
+- The main window title adjusts its height to the font at the current UI scale.
 
 ### Polski
 
@@ -19,6 +21,8 @@
 - Lista pokazuje osobno frakcję zdobycia i status **Zebrany na koncie**. Kompaniony dostępne w handlu, m.in. Sprite Darter Hatchling i Excitable Slime, widać po obu stronach. Zadanie na Prairie Chicken jest przypisane do Przymierza.
 - Każda kolekcja ma własne filtry płatnych i brakujących pozycji. Niepotwierdzone źródła można wyszukać na pełnej liście, a do licznika wchodzą tylko już zebrane pozycje.
 - Na liście questów zielony znak zapytania oznacza zadanie do oddania, a złoty wykrzyknik oznacza zadanie do wzięcia.
+- Mapa domyślnie pokazuje brakujące książki. Pinezki znikają, gdy książka trafi do plecaka.
+- Wysokość tytułu głównego okna dopasowuje się do czcionki przy obecnej skali interfejsu.
 
 ## 0.16.0-beta.1
 

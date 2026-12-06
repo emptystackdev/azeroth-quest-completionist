@@ -18,7 +18,7 @@ The map icon in the header jumps to your current zone from any view. The **Progr
 
 ## Library books
 
-Open **Books** or **`/fc books`** for the Forever library catalog. Search by title or item ID and filter the results to missing books or your current zone. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. Use **Map icons** to show missing books or all known locations on the world map and minimap. Minimap icons appear when you are close to a book and follow the current zoom and rotation. Clicking an icon opens the book card. TomTom is optional. The disputed Feralas location is labelled on its card.
+Open **Books** or **`/fc books`** for the Forever library catalog. Search by title or item ID and filter the results to missing books or your current zone. Book cards show pickup spots, specific directions where available, and the turn-in for your faction. The list reads completed book quests and items currently in your bags or bank. The world map and minimap show missing books by default and remove a book's pins when you pick it up. Use **Map icons** to show all known locations or hide the icons. Minimap icons appear when you are close to a book and follow the current zoom and rotation. Clicking an icon opens the book card. TomTom is optional. The disputed Feralas location is labelled on its card.
 
 The catalog adapts location data from [Librarian Books Forever](https://www.curseforge.com/wow/addons/librarian-forever/files/9944606) by Nacho Roca. The package includes its [MIT notice](addon/ForeverCompletionist/Licenses/Librarian-MIT.txt).
 

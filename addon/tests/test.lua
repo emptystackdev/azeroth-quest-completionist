@@ -1094,6 +1094,7 @@ end
 test("the addon title, character name and shortcuts have separate header lines",function()
     local ui=KH.UI
     eq(ui.frame.TitleText.justifyH,"LEFT");eq(ui.character.justifyH,"LEFT")
+    eq(ui.frame.TitleText.height, 0)
     local title,character=bounds(ui.frame.TitleText,ui.frame),bounds(ui.character,ui.frame)
     eq(title.x,character.x)
     assert(title.x+title.w<=bounds(ui.frame.CloseButton,ui.frame).x)
@@ -2299,6 +2300,34 @@ test("world map pins follow missing books, ignore disputed coordinates and respe
     isolated.Books.RefreshMap()
     eq(#added, 0)
 
+    local savedSettings = KronikaHordySettings
+    local savedItems, savedCompleted = C_Item, C_QuestLog.IsQuestFlaggedCompleted
+    local pickupCount = 0
+    C_Item = {GetItemCount = function(id, includesBank)
+        eq(includesBank, true)
+        return id == 220346 and pickupCount or 0
+    end}
+    C_QuestLog.IsQuestFlaggedCompleted = function() return false end
+    mapID = 1446
+    local instance, send = freshSession({})
+    send("PLAYER_LOGIN")
+
+    local function hasTidesagesPin()
+        for _, marker in ipairs(added) do
+            if marker.book.item == 220346 then return true end
+        end
+        return false
+    end
+    eq(hasTidesagesPin(), true)
+    pickupCount = 1
+    send("BAG_UPDATE_DELAYED")
+    eq(hasTidesagesPin(), false)
+    instance.UI.bookMapTabs[3].scripts.OnClick()
+    eq(hasTidesagesPin(), true)
+    drain()
+    KronikaHordySettings = savedSettings
+    C_Item, C_QuestLog.IsQuestFlaggedCompleted = savedItems, savedCompleted
+
     WorldMapFrame, MapCanvasPinMixin, MapCanvasDataProviderMixin = nil, nil, nil
     C_Map.GetMapRectOnMap = oldMapRect
     CreateFromMixins, ForeverCompletionistInitializeLibraryBookPin = oldCreateMixin, oldInitializer
@@ -2393,7 +2422,7 @@ test("library minimap markers follow movement, rotation, zoom and book progress"
     eq(pins[2].book.item, 2)
     eq(pins[2].Icon.desaturated, true)
     eq(pins[2].shown, true)
-    states[1] = "delivered"
+    states[1] = "held"
     isolated.settings.bookMapMode = "missing"
     isolated.Books.RefreshMap()
     eq(pins[1].book.item, 4)
@@ -2852,7 +2881,7 @@ test("first run offers languages without Questie and saves a shared selection", 
     local instance, send = freshSession(nil)
     send("PLAYER_LOGIN")
     eq(instance.Locale.Current(), "enUS")
-    eq(instance.settings.bookMapMode, "all")
+    eq(instance.settings.bookMapMode, "missing")
     eq(instance.UI.viewTabs[2].caption.text, "Progress")
     assert(instance.UI.zoneError:find("Enable Questie and QuestieDB", 1, true))
     eq(instance.UI.questCard.TitleText.text, "Language")
@@ -2864,10 +2893,16 @@ test("first run offers languages without Questie and saves a shared selection", 
     drain()
 end)
 
-test("upgrading shows all book markers and preserves the selected mode on next login", function()
+test("book map defaults to missing on upgrade and saves explicit choices", function()
     local savedSettings, savedInitializer = KronikaHordySettings, ForeverCompletionistInitializeLibraryBookPin
-    local config = {view = "books"}
+    local config = {view = "books", bookMapMode = "all"}
     local instance, login = freshSession(config)
+    login("PLAYER_LOGIN")
+    eq(config.bookMapMode, "missing")
+    eq(instance.UI.bookMapTabs[2].selected:IsShown(), true)
+
+    instance.UI.bookMapTabs[3].scripts.OnClick()
+    instance, login = freshSession(config)
     login("PLAYER_LOGIN")
     eq(config.bookMapMode, "all")
     eq(instance.UI.bookMapTabs[3].selected:IsShown(), true)

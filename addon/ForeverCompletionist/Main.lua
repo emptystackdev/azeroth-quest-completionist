@@ -110,7 +110,10 @@ local function init()
         and s.view ~= "companions" and s.view ~= "mounts" then s.view = "zone" end
     if s.view ~= "zone" then s.expanded = true end
     s.visible = s.visible ~= false
-    if s.bookMapMode == nil then s.bookMapMode = "all" end
+    -- Older installs saved "all" even when the player had not chosen it.
+    if s.bookMapMode == nil or (s.bookMapMode == "all" and not s.bookMapModeChosen) then
+        s.bookMapMode = "missing"
+    end
     if type(s.firstTurnIns) ~= "table" then s.firstTurnIns = {} end
     if type(s.zoneID) ~= "number" then s.zoneID = nil end
     local p = s.position
