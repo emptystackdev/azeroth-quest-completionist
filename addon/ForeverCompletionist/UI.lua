@@ -28,7 +28,9 @@ local viewLabel = {}
 for _, view in ipairs(views) do viewLabel[view[1]] = view[2] end
 local bookFilters = {{"all", "quest.all"}, {"missing", "books.only_missing"}, {"zone", "books.current_zone"}}
 local bookMapModes = {{false, "books.pins_hidden"}, {"missing", "books.only_missing"}, {"all", "quest.all"}}
-local questFilters = {{"all", "quest.all"}, {"ready", "quest.ready_filter"}, {"available", "quest.available_now"}}
+local questFilters = {{"all", "quest.all"}, {"now", "quest.actionable"},
+    {"ready", "quest.ready_filter"}, {"available", "quest.available_now"}}
+local actionableStatuses = {ready = true, active = true, available = true}
 local overviewGroups = {{"world", "zone.list"}, {"dungeons", "dungeon.list"}, {"other", "overview.other_categories"}}
 local OVERVIEW_ROWS = 8
 local OVERVIEW_COUNT_WIDTH, OVERVIEW_ROW_PADDING = 100, 4
@@ -509,8 +511,9 @@ function UI.RenderQuestList()
         UI.questListSource, UI.questList = summary, remainingQuests(summary)
     end
     local rows, query = {}, string.lower(UI.questQuery or "")
+    local filter = UI.questFilter
     for _, q in ipairs(UI.questList) do
-        if (UI.questFilter == "all" or q.status == UI.questFilter)
+        if (filter == "all" or q.status == filter or (filter == "now" and actionableStatuses[q.status]))
             and (query == "" or string.find(string.lower(q.name), query, 1, true)
                 or string.find(tostring(q.id), query, 1, true)
                 or string.find(string.lower(KH.Adapter.QuestZone(q) or ""), query, 1, true)) then
@@ -532,8 +535,9 @@ function UI.RenderQuestList()
     UI.questEmpty:SetText(UI.loading and L("loading.data") or UI.overallMessage
         or not summary and (UI.overallLoading and L("loading.first_quests") or L("loading.waiting_sentence"))
         or query ~= "" and L("search.no_matches")
-        or UI.questFilter == "available" and L("quest.none_available")
-        or UI.questFilter == "ready" and L("quest.none_ready")
+        or filter == "now" and L("quest.none_actionable")
+        or filter == "available" and L("quest.none_available")
+        or filter == "ready" and L("quest.none_ready")
         or (summary and summary.unknown > 0) and L("quest.none_confirmed")
         or L("quest.none_remaining"))
 end
@@ -1838,7 +1842,13 @@ function UI.OpenBook(book, previous)
     end
     showCard(name, L("books.status." .. books.Status(book)), sections, previous)
     UI.questCard:SetFrameStrata("FULLSCREEN_DIALOG")
-    UI.questCard.refreshLibrary = function() UI.OpenBook(book, previous) end
+    UI.questCard.refreshLibrary = function(changed)
+        if not changed[book.item] then return end
+        local scroll = UI.questCard.scroll
+        local offset = scroll:GetVerticalScroll()
+        UI.OpenBook(book, previous)
+        scroll:SetVerticalScroll(math.min(offset, scroll:GetVerticalScrollRange()))
+    end
 end
 
 local function collectionRow(panel, y, icon, open, onHover)
@@ -1980,10 +1990,10 @@ function UI.OpenBooks()
     UI.ShowView("books")
 end
 
-function UI.RefreshLibrary()
+function UI.RefreshLibrary(changed)
     UI.RenderBookList()
     local card = UI.questCard
-    if card and card:IsShown() and card.refreshLibrary then card.refreshLibrary() end
+    if card and card:IsShown() and card.refreshLibrary then card.refreshLibrary(changed) end
 end
 
 local function collectionMeta(entry, includeSource)
@@ -1999,6 +2009,10 @@ end
 
 local function openCreatureEntry(collection, entry)
     local sections = {}
+    if collection.view == "mounts" then
+        local usability = KH.Mounts.UsabilityText(entry)
+        if usability then addSection(sections, L("mounts.usability"), usability) end
+    end
     local point = entry.point
     local actions = point and waypointActions({point}, point.title .. " · " .. bookLocation(point), true)
     addSection(sections, L("pets.obtain"), collection.provider.SourceText(entry), actions)
@@ -2019,11 +2033,11 @@ function UI.OpenCompanion(entry)
     openCreatureEntry(UI.collections.companions, entry)
 end
 
-local function createCreatureList(parent, view, locale, provider, paidPreference)
+local function createCreatureList(parent, view, locale, provider, paidPreference, missingPreference)
     local panel = CreateFrame("Frame", nil, parent)
     panel:SetAllPoints()
     local collection = {panel = panel, page = 1, rows = {}, view = view,
-        locale = locale, provider = provider, paidPreference = paidPreference}
+        locale = locale, provider = provider, paidPreference = paidPreference, missingPreference = missingPreference}
     local heading = label(panel, "GameFontNormal", INSET, -122, 172)
     heading:SetText(L(locale .. ".title"))
     heading:SetWordWrap(false)
@@ -2058,7 +2072,7 @@ local function createCreatureList(parent, view, locale, provider, paidPreference
         reset()
     end)
     collection.missing = preferenceCheck(panel, L("pets.only_missing"), INSET + 209, -175, 149, function(checked)
-        collection.onlyMissing = checked
+        KronikaAzerothPreferences[missingPreference] = checked
         reset()
     end)
     collection.sourceCount = label(panel, "GameFontDisableSmall", INSET + 6, -209, CONTENT_WIDTH - 12)
@@ -2089,8 +2103,9 @@ end
 
 function UI.CreateCreatureLists(parent)
     UI.collections = {
-        companions = createCreatureList(parent, "companions", "pets", KH.Companions, "showPaidCompanions"),
-        mounts = createCreatureList(parent, "mounts", "mounts", KH.Mounts, "showPaidMounts"),
+        companions = createCreatureList(parent, "companions", "pets", KH.Companions,
+            "showPaidCompanions", "onlyMissingCompanions"),
+        mounts = createCreatureList(parent, "mounts", "mounts", KH.Mounts, "showPaidMounts", "onlyMissingMounts"),
     }
 end
 
@@ -2100,14 +2115,15 @@ function UI.RenderCollections()
     local showPaid = KronikaAzerothPreferences[collection.paidPreference] ~= false
     local query = collection.search:GetText() or ""
     local accountWide = KronikaAzerothPreferences.collectionAccountWide == true
-    local rows, counts = collection.provider.List(showPaid, collection.onlyMissing, query, accountWide)
+    local onlyMissing = KronikaAzerothPreferences[collection.missingPreference] == true
+    local rows, counts = collection.provider.List(showPaid, onlyMissing, query, accountWide)
     for index, tab in ipairs(collection.scopeTabs) do
         local selected = (index == 2) == accountWide
         tab:SetEnabled(not selected)
         tab.selected:SetShown(selected)
     end
     collection.showPaid:SetChecked(showPaid)
-    collection.missing:SetChecked(collection.onlyMissing == true)
+    collection.missing:SetChecked(onlyMissing)
     collection.searchHint:SetShown(query == "")
     collection.progress:SetText(counts.ready and L("pets.progress", counts.owned, counts.target)
         or L("pets.reading_collection", counts.total))
@@ -2121,7 +2137,7 @@ function UI.RenderCollections()
     collection.prev:SetEnabled(collection.page > 1)
     collection.next:SetEnabled(collection.page < pages)
     collection.pages:SetText(L("pagination.range", #rows > 0 and offset + 1 or 0, math.min(offset + BOOK_ROWS, #rows), #rows))
-    local waiting = (collection.onlyMissing or collection.view == "mounts") and not counts.ready
+    local waiting = (onlyMissing or collection.view == "mounts") and not counts.ready
     local emptyMessage = waiting and collection.locale .. ".waiting"
         or query:find("%S") and "search.no_matches" or collection.locale .. ".empty"
     collection.empty:SetText(L(emptyMessage))

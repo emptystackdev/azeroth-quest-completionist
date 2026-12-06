@@ -91,6 +91,24 @@ function KH.QueueRefresh()
     end)
 end
 
+local bookStatuses = {}
+
+local function refreshLibrary()
+    local changed
+    for _, book in ipairs(KH.LibraryData.books) do
+        local status = KH.Books.Status(book)
+        if bookStatuses[book.item] ~= status then
+            bookStatuses[book.item] = status
+            changed = changed or {}
+            changed[book.item] = true
+        end
+    end
+    if changed then
+        KH.Books.RefreshMap()
+        KH.UI.RefreshLibrary(changed)
+    end
+end
+
 local function init()
     if started then return end
     local upgrading = type(KronikaHordySettings) == "table"
@@ -121,7 +139,7 @@ local function init()
     if type(p) ~= "table" or not anchors[p.point] or not anchors[p.relativePoint] or type(p.x) ~= "number" or type(p.y) ~= "number" then s.position = nil end
     KH.settings = s; started = true
     KH.UI.Create()
-    KH.Books.RefreshMap()
+    refreshLibrary()
     local registered = false
     if Questie and Questie.API and type(Questie.API.RegisterOnReady) == "function" then
         registered = pcall(Questie.API.RegisterOnReady, function()
@@ -183,11 +201,6 @@ SlashCmdList.FOREVERCOMPLETIONIST = function(msg)
     end
 end
 
-local function refreshLibrary()
-    KH.Books.RefreshMap()
-    KH.UI.RefreshLibrary()
-end
-
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_LOGIN" then init()
     elseif event == "ADDON_LOADED" then
@@ -197,7 +210,10 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "NEW_MOUNT_ADDED" then
         if started and KH.settings.visible then KH.UI.RefreshCollection("mounts") end
     elseif event == "PLAYER_ENTERING_WORLD" then
-        if started and KH.settings.visible then KH.UI.RenderCollections() end
+        if started then
+            refreshLibrary()
+            if KH.settings.visible then KH.UI.RenderCollections() end
+        end
         KH.QueueRefresh()
     elseif event == "BAG_UPDATE_DELAYED" or event == "BANKFRAME_OPENED" then
         if started then refreshLibrary() end

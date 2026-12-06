@@ -12,6 +12,10 @@
 - The quest list uses green question marks for quests ready to turn in. Available quests keep their gold exclamation marks.
 - Book pins show missing books by default. Picking up a book removes its pins as soon as it reaches your bags.
 - The main window title adjusts its height to the font at the current UI scale.
+- **Only missing** is saved separately for mounts and companion pets.
+- **Do now** in **Missing** combines quests you can pick up, continue or turn in.
+- Collected mount cards show whether the current character can summon the mount and any reason reported by the game.
+- Loot and bank updates refresh book pins only when book progress changes. The open book card keeps its scroll position.
 
 ### Polski
 
@@ -23,6 +27,10 @@
 - Na liście questów zielony znak zapytania oznacza zadanie do oddania, a złoty wykrzyknik oznacza zadanie do wzięcia.
 - Mapa domyślnie pokazuje brakujące książki. Pinezki znikają, gdy książka trafi do plecaka.
 - Wysokość tytułu głównego okna dopasowuje się do czcionki przy obecnej skali interfejsu.
+- Filtr **Tylko brakujące** zapisuje się osobno dla mountów i petów.
+- W **Zaległych** filtr **Do zrobienia teraz** łączy questy do wzięcia, w dzienniku i do oddania.
+- Karta zebranego mounta pokazuje, czy bieżąca postać może go przywołać, i podaje powód, jeśli zwraca go gra.
+- Zmiana zawartości toreb lub banku odświeża pinezki tylko wtedy, gdy zmienił się stan książek. Otwarta karta zachowuje pozycję przewijania.
 
 ## 0.16.0-beta.1
 

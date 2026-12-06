@@ -34,6 +34,17 @@ function Mounts.SourceText(entry)
     return L("mounts.source_unknown")
 end
 
+function Mounts.UsabilityText(entry)
+    local journal = C_MountJournal
+    if entry.status ~= "owned" or not (journal and journal.GetMountUsabilityByID) then return end
+    local usable, reason = journal.GetMountUsabilityByID(entry.id, false)
+    if usable == true then return L("mounts.usable") end
+    if usable == false then
+        if type(reason) == "string" and reason:find("%S") then return reason end
+        return L("mounts.unusable")
+    end
+end
+
 -- C_MountJournal returns Enum.PvPFaction for faction-specific mounts.
 local journalFactions = {[0] = "Horde", [1] = "Alliance"}
 

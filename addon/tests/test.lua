@@ -1394,6 +1394,7 @@ test("mount catalog follows the journal and separates paid, faction, class and u
     local savedJournal, savedFaction, savedClass = C_MountJournal, UnitFactionGroup, UnitClass
     local savedPaid = KronikaAzerothPreferences.showPaidMounts
     local savedCompanionPaid = KronikaAzerothPreferences.showPaidCompanions
+    local savedMountMissing = KronikaAzerothPreferences.onlyMissingMounts
     local savedScope = KronikaAzerothPreferences.collectionAccountWide
     KronikaAzerothPreferences.collectionAccountWide = nil
     local ui, savedView = KH.UI, KH.settings.view
@@ -1413,6 +1414,7 @@ test("mount catalog follows the journal and separates paid, faction, class and u
         [7004] = {"Unavailable hidden variant", 55558, false, true},
     }
     local faction, class = "Horde", "SHAMAN"
+    local canSummon, summonReason = false, "Requires Journeyman Riding"
     UnitFactionGroup = function() return faction end
     UnitClass = function() return class, class end
     C_MountJournal = nil
@@ -1428,6 +1430,10 @@ test("mount catalog follows the journal and separates paid, faction, class and u
         end,
         GetMountInfoExtraByID = function(id)
             if id == 97 then return 10191, "", "Mount Journal", false, 230, 4 end
+        end,
+        GetMountUsabilityByID = function(id, checkIndoors)
+            eq(id, 97); eq(checkIndoors, false)
+            return canSummon, summonReason
         end,
     }
     rows, counts = KH.Mounts.List(true, false, "")
@@ -1474,9 +1480,20 @@ test("mount catalog follows the journal and separates paid, faction, class and u
     event("NEW_MOUNT_ADDED", 97)
     eq(row.entry.status, "owned")
     assert(ui.questCard.meta.text:find("Zebrany", 1, true))
+    assert(ui.questCard.copyText:find(summonReason, 1, true))
+    summonReason = nil
+    row.scripts.OnClick(row)
+    assert(ui.questCard.copyText:find(KH.Locale.Text("mounts.unusable"), 1, true))
+    canSummon = true
+    row.scripts.OnClick(row)
+    assert(ui.questCard.copyText:find(KH.Locale.Text("mounts.usable"), 1, true))
+    canSummon = nil
+    row.scripts.OnClick(row)
+    assert(not ui.questCard.copyText:find(KH.Locale.Text("mounts.usability"), 1, true))
     mounts.missing:SetChecked(true); mounts.missing.scripts.OnClick(mounts.missing)
     eq(row.shown, false)
-    mounts.onlyMissing = nil
+    eq(KronikaAzerothPreferences.onlyMissingMounts, true)
+    mounts.missing:SetChecked(false); mounts.missing.scripts.OnClick(mounts.missing)
     mounts.search:SetText("palomino"); mounts.search.scripts.OnTextChanged(mounts.search, true)
     eq(row.shown, false)
     mounts.scopeTabs[2].scripts.OnClick()
@@ -1494,6 +1511,7 @@ test("mount catalog follows the journal and separates paid, faction, class and u
     KronikaAzerothPreferences.collectionAccountWide = savedScope
     UnitFactionGroup, UnitClass, C_MountJournal = savedFaction, savedClass, savedJournal
     KronikaAzerothPreferences.showPaidMounts = savedPaid
+    KronikaAzerothPreferences.onlyMissingMounts = savedMountMissing
     ui.ShowView(savedView)
 end)
 
@@ -1788,8 +1806,11 @@ test("global quest list sorts confirmed gaps by level and filters quests that ca
     ui.questNext.scripts.OnClick();eq(ui.questPages.text,"13–16 z 16");eq(id(4),305)
     assert(ui.questRows[4].name.text:find("[?]", 1, true))
     ui.questTabs[2].scripts.OnClick()
-    eq(ui.questPage,1);eq(ui.questPages.text,"1–1 z 1");eq(id(1),304)
+    eq(ui.questPage,1);eq(ui.questPages.text,"1–12 z 15")
+    eq(id(1),304);eq(id(2),303);eq(id(3),302)
     ui.questTabs[3].scripts.OnClick()
+    eq(ui.questPage,1);eq(ui.questPages.text,"1–1 z 1");eq(id(1),304)
+    ui.questTabs[4].scripts.OnClick()
     eq(ui.questPage,1);eq(ui.questPages.text,"1–12 z 13")
     eq(id(1),302);eq(id(2),309)
     ui.questSearch:SetText("Durotar");ui.questSearch.scripts.OnTextChanged(ui.questSearch,true)
@@ -2319,9 +2340,32 @@ test("world map pins follow missing books, ignore disputed coordinates and respe
         return false
     end
     eq(hasTidesagesPin(), true)
+    local book
+    for _, entry in ipairs(instance.LibraryData.books) do
+        if entry.item == 220346 then book = entry; break end
+    end
+    instance.UI.OpenBook(book)
+    local card, scroll = instance.UI.questCard, instance.UI.questCard.scroll
+    local offset = 60
+    scroll.GetVerticalScroll = function() return offset end
+    scroll.GetVerticalScrollRange = function() return 100 end
+    scroll.SetVerticalScroll = function(_, value) offset = value end
+
+    local originalPins, originalCard = added, card.refreshLibrary
+    send("BAG_UPDATE_DELAYED")
+    eq(added, originalPins); eq(card.refreshLibrary, originalCard); eq(offset, 60)
+
     pickupCount = 1
     send("BAG_UPDATE_DELAYED")
     eq(hasTidesagesPin(), false)
+    eq(card.meta.text, instance.Locale.Text("books.status.held"))
+    eq(offset, 60)
+
+    pickupCount = 0
+    send("QUEST_TURNED_IN", book.quest)
+    eq(hasTidesagesPin(), false)
+    eq(card.meta.text, instance.Locale.Text("books.status.delivered"))
+    eq(offset, 60)
     instance.UI.bookMapTabs[3].scripts.OnClick()
     eq(hasTidesagesPin(), true)
     drain()
@@ -2921,6 +2965,33 @@ test("book map defaults to missing on upgrade and saves explicit choices", funct
     eq(instance.UI.bookMapTabs[2].selected:IsShown(), true)
     drain()
     KronikaHordySettings, ForeverCompletionistInitializeLibraryBookPin = savedSettings, savedInitializer
+end)
+
+test("only missing is saved independently for mounts and pets", function()
+    local savedSettings, savedPrefs = KronikaHordySettings, KronikaAzerothPreferences
+    KronikaAzerothPreferences = {locale = "plPL"}
+    local settings = {view = "companions"}
+    local instance, send = freshSession(settings)
+    send("PLAYER_LOGIN")
+    local pets, mounts = instance.UI.collections.companions, instance.UI.collections.mounts
+    eq(pets.missing:GetChecked(), false)
+    pets.missing:SetChecked(true); pets.missing.scripts.OnClick(pets.missing)
+    instance.UI.ShowView("mounts")
+    eq(mounts.missing:GetChecked(), false)
+
+    instance, send = freshSession(settings)
+    send("PLAYER_LOGIN")
+    mounts = instance.UI.collections.mounts
+    eq(mounts.missing:GetChecked(), false)
+    mounts.missing:SetChecked(true); mounts.missing.scripts.OnClick(mounts.missing)
+    instance.UI.ShowView("companions")
+    pets = instance.UI.collections.companions
+    eq(pets.missing:GetChecked(), true)
+    pets.missing:SetChecked(false); pets.missing.scripts.OnClick(pets.missing)
+    instance.UI.ShowView("mounts")
+    eq(mounts.missing:GetChecked(), true)
+    drain()
+    KronikaHordySettings, KronikaAzerothPreferences = savedSettings, savedPrefs
 end)
 
 test("Ultra is unchecked on first open, and saving the default skips later prompts", function()
