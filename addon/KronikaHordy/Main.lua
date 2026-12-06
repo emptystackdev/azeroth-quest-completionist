@@ -143,9 +143,10 @@ end
 
 -- Register commands before event subscriptions so diagnostics remain reachable
 -- even if a future client removes another event.
-SLASH_KRONIKAHORDY1 = "/aqc"
+SLASH_KRONIKAHORDY1 = "/fc"
 SLASH_KRONIKAHORDY2 = "/kh"
 SLASH_KRONIKAHORDY3 = "/kronika"
+SLASH_KRONIKAHORDY4 = "/aqc"
 SlashCmdList.KRONIKAHORDY = function(msg)
     if not started then init() end
     msg = string.lower(msg or "")

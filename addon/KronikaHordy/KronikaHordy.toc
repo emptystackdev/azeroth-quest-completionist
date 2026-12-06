@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: Azeroth Quest Completionist
+## Title: Forever Completionist
 ## Notes: Czytelny postep questow strefy w WoW: Forever. Wymaga Questie.
 ## Notes-enUS: Track quest completion and plan dungeon runs in WoW: Forever.
 ## Author: emptystackdev

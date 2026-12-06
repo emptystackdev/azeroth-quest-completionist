@@ -1,5 +1,5 @@
 name: Quest or completion bug
-description: Report incorrect quest information or progress in Azeroth Quest Completionist.
+description: Report incorrect quest information or progress in Forever Completionist.
 title: "[Quest] "
 body:
   - type: markdown

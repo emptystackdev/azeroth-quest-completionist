@@ -24,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.package.outputs.version }}
+      title: ${{ steps.package.outputs.title }}
+      archive: ${{ steps.package.outputs.archive }}
       release-type: ${{ steps.package.outputs.release-type }}
       tag: ${{ steps.package.outputs.tag }}
     steps:
@@ -69,21 +71,22 @@ jobs:
           if [[ "$version" == *-beta.* ]]; then
             release_type=beta
           fi
-          archive="AzerothQuestCompletionist-$version.zip"
+          title=$(sed -n 's/^## Title: //p' "$toc" | tr -d '\r')
+          archive="$(tr -cd '[:alnum:]' <<< "$title")-$version.zip"
           python addon/build_locales.py --check --package "dist/$archive"
           unzip -tq "dist/$archive"
-          printf 'version=%s\nrelease-type=%s\ntag=%s\n' "$version" "$release_type" "$tag" >> "$GITHUB_OUTPUT"
+          printf 'version=%s\nrelease-type=%s\ntag=%s\ntitle=%s\narchive=%s\n' "$version" "$release_type" "$tag" "$title" "$archive" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: AzerothQuestCompletionist-${{ steps.package.outputs.version }}
-          path: dist/AzerothQuestCompletionist-${{ steps.package.outputs.version }}.zip
+          name: ${{ steps.package.outputs.archive }}
+          path: dist/${{ steps.package.outputs.archive }}
           if-no-files-found: error
           compression-level: 0
 
   publish:
     needs: build
     if: >-
-      github.repository == 'emptystackdev/azeroth-quest-completionist' &&
+      github.repository_id == '1484599225' &&
       needs.build.outputs.tag != '' &&
       (github.ref_type == 'tag' ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
@@ -93,13 +96,14 @@ jobs:
     env:
       TAG: ${{ needs.build.outputs.tag }}
       VERSION: ${{ needs.build.outputs.version }}
+      ADDON_TITLE: ${{ needs.build.outputs.title }}
       RELEASE_TYPE: ${{ needs.build.outputs.release-type }}
-      ARCHIVE: AzerothQuestCompletionist-${{ needs.build.outputs.version }}.zip
+      ARCHIVE: ${{ needs.build.outputs.archive }}
       CURSEFORGE_PROJECT: '1851640'
     steps:
       - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
         with:
-          name: AzerothQuestCompletionist-${{ needs.build.outputs.version }}
+          name: ${{ needs.build.outputs.archive }}
       - name: Publish or locate GitHub release
         id: github-release
         env:
@@ -111,7 +115,7 @@ jobs:
               flags+=(--prerelease)
             fi
             gh release create "$TAG" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --title "Azeroth Quest Completionist $VERSION" --generate-notes "${flags[@]}"
+              --verify-tag --title "$ADDON_TITLE $VERSION" --generate-notes "${flags[@]}"
           fi
 
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets,body > release.json
@@ -133,7 +137,7 @@ jobs:
             exit 1
           fi
 
-          jq -n --arg name "Azeroth Quest Completionist $VERSION" \
+          jq -n --arg name "$ADDON_TITLE $VERSION" \
             --arg type "$RELEASE_TYPE" --rawfile notes changelog.md '{
               displayName: $name,
               releaseType: $type,

@@ -1,4 +1,4 @@
-# Azeroth Quest Completionist — postęp questów w WoW: Forever
+# Forever Completionist — postęp questów w WoW: Forever
 
 Wersja testowa 0.15.0-beta.1. **Strefa** pokazuje questy i postęp wybranej krainy. **Postęp** pokazuje statystyki całej postaci. **Zaległe** zbiera nieukończone zadania ze wszystkich stref, a **Książki** otwiera bibliotekę. Przycisk z nazwą bieżącej strefy w nagłówku prowadzi do jej zadań z każdej zakładki.
 
@@ -6,11 +6,11 @@ Wersja testowa 0.15.0-beta.1. **Strefa** pokazuje questy i postęp wybranej krai
 
 1. Install the **WoW: Forever** editions of **Questie** and **QuestieDB**.
 2. Extract the `KronikaHordy` folder into `World of Warcraft\_forever_\Interface\AddOns` and enable the addons at character selection.
-3. Use `/aqc` to open the addon. Select **English** or **Polski** on first launch. Use the language button or `/aqc language` to change it later. The same selection applies to every character.
+3. Use `/fc` to open the addon. Select **English** or **Polski** on first launch. Use the language button or `/fc language` to change it later. The same selection applies to every character.
 
 **To 100%** shows the quests still needed in the selected zone and explains requirement gates. Quest availability and locations come from Questie.
 
-Use **Report a bug** on any quest card to preview the diagnostic text and open the GitHub form from the displayed address. Paste the report into the form and describe what you saw in game. The report includes the quest ID, status, addon versions, faction, class and level. The player chooses what to post. [Quest report form](https://github.com/emptystackdev/azeroth-quest-completionist/issues/new?template=quest-report.yml)
+Use **Report a bug** on any quest card to preview the diagnostic text and open the GitHub form from the displayed address. Paste the report into the form and describe what you saw in game. The report includes the quest ID, status, addon versions, faction, class and level. The player chooses what to post. [Quest report form](https://github.com/emptystackdev/forever-completionist/issues/new?template=quest-report.yml)
 
 **Ultra Completionist** is offered on first open and starts unchecked. The **Mode** button lets you change it for your account. It adds the first turn-in of reviewed repeatables to the Missing lists and progress percentages. Each character keeps their own progress. If the game has no record of an earlier turn-in, you can mark it from the quest card and undo that manual mark later.
 
@@ -67,7 +67,7 @@ Ciemna oprawa i złote akcenty wyróżniają nagłówki, aktywne zakładki i pas
 
 Wersja 0.3.0 zachowuje reguły liczenia: `Core.lua` jest identyczny bajtowo z wersją 0.1.5. Adapter rozszerzono o podsumowania kategorii z tego samego odczytu co wynik ogólny. Każdy quest odczytywany jest tylko raz w pełnym skanie; agregacja stref także ustępuje miejsca grze. Ustawienia postaci są zachowane, a wybrana zakładka zapamiętywana osobno dla każdej postaci.
 
-- `/aqc` — pokaż lub ukryj panel. Aliasami są `/kh` i `/kronika`.
+- `/fc` — pokaż lub ukryj panel. Aliasami są `/aqc`, `/kh` i `/kronika`.
 - Przeciągnij nagłówek, aby ustawić panel przy środku ekranu. **Przypnij** blokuje przesuwanie.
 - **Strefa** — pasek i liczniki wybranej strefy. Zmiana strefy nie zmienia liczb w sekcji Ogólnie.
 - **Pokaż listę** — lista z zakładkami Braki, Do oddania, Zrobione, Pozostałe i Wszystkie. Nagłówek „Questy strefy” przypomina, której strefy dotyczy lista.
@@ -87,14 +87,14 @@ Wersja 0.3.0 zachowuje reguły liczenia: `Core.lua` jest identyczny bajtowo z we
 
 | Komenda | Działanie |
 | --- | --- |
-| `/aqc skala 0.85` | Skala panelu od 0.6 do 1.5 |
-| `/aqc strefa` | Wybór strefy |
-| `/aqc auto` | Śledzenie bieżącej strefy |
-| `/aqc reset` | Przywrócenie położenia i skali oraz pokazanie panelu |
-| `/aqc raport` | Raport wybranej strefy |
-| `/aqc bug` | Zgłoszenie błędu addonu |
-| `/aqc debug` | Ostatni błąd odczytu, jeżeli wystąpił |
-| `/aqc language` | Wybór języka |
+| `/fc skala 0.85` | Skala panelu od 0.6 do 1.5 |
+| `/fc strefa` | Wybór strefy |
+| `/fc auto` | Śledzenie bieżącej strefy |
+| `/fc reset` | Przywrócenie położenia i skali oraz pokazanie panelu |
+| `/fc raport` | Raport wybranej strefy |
+| `/fc bug` | Zgłoszenie błędu addonu |
+| `/fc debug` | Ostatni błąd odczytu, jeżeli wystąpił |
+| `/fc language` | Wybór języka |
 
 Pozycja, skala, przypięcie, widoczność, rozwinięcie i wybrana strefa zapisują się osobno dla postaci. Statusy są odczytywane dla aktualnie zalogowanej postaci. Panel odświeża się po zmianach questów; podczas walki odkłada skan do jej końca.
 
@@ -124,8 +124,8 @@ Raport nie importuje się automatycznie do aplikacji ani Markdown. Addon nie zmi
 
 1. Wypakuj folder `KronikaHordy` do `World of Warcraft\_forever_\Interface\AddOns`.
 2. Sprawdź, czy plik znajduje się bez dodatkowego poziomu folderów: `AddOns\KronikaHordy\KronikaHordy.toc`.
-3. Przy następnym pełnym uruchomieniu gry włącz **Azeroth Quest Completionist**, **Questie** i **QuestieDB** na liście addonów.
-4. Zaloguj się i wpisz `/aqc`, jeśli panel jest schowany. Po pierwszej instalacji uruchom klienta ponownie, żeby wykrył folder addonu.
+3. Przy następnym pełnym uruchomieniu gry włącz **Forever Completionist**, **Questie** i **QuestieDB** na liście addonów.
+4. Zaloguj się i wpisz `/fc`, jeśli panel jest schowany. Po pierwszej instalacji uruchom klienta ponownie, żeby wykrył folder addonu.
 
 Wyłączenie Kroniki na liście addonów przywraca poprzedni zestaw interfejsu. Instalacja nie wymaga edycji plików Questie.
 
